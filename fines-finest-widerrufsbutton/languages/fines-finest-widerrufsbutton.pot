@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-21T23:07:49+00:00\n"
+"POT-Creation-Date: 2026-12-21T23:26:30+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: fines-finest-widerrufsbutton\n"
@@ -71,8 +71,8 @@ msgid "Entries"
 msgstr ""
 
 #: includes/class-ffwb-admin.php:118
-#: includes/class-ffwb-admin.php:1249
-#: includes/class-ffwb-admin.php:1329
+#: includes/class-ffwb-admin.php:1254
+#: includes/class-ffwb-admin.php:1334
 #: includes/kanzlei/class-ffwb-pruefung-admin.php:248
 #: includes/kanzlei/class-ffwb-pruefung-admin.php:260
 msgid "Status"
@@ -95,7 +95,7 @@ msgid "Test copy is on for two hours."
 msgstr ""
 
 #: includes/class-ffwb-admin.php:176
-#: includes/class-ffwb-admin.php:1434
+#: includes/class-ffwb-admin.php:1439
 msgid "Test copy is off."
 msgstr ""
 
@@ -147,7 +147,7 @@ msgstr ""
 #: includes/class-ffwb-admin.php:353
 #: includes/class-ffwb-admin.php:435
 #: includes/class-ffwb-admin.php:438
-#: includes/class-ffwb-admin.php:1365
+#: includes/class-ffwb-admin.php:1370
 msgid "Open page"
 msgstr ""
 
@@ -390,10 +390,10 @@ msgid "The Fluent form could not be created: %s"
 msgstr ""
 
 #: includes/class-ffwb-admin.php:472
-#: includes/class-ffwb-admin.php:955
-#: includes/class-ffwb-admin.php:1012
-#: includes/class-ffwb-admin.php:1173
-#: includes/class-ffwb-admin.php:1280
+#: includes/class-ffwb-admin.php:960
+#: includes/class-ffwb-admin.php:1017
+#: includes/class-ffwb-admin.php:1178
+#: includes/class-ffwb-admin.php:1285
 #: includes/class-ffwb-updater.php:342
 #: includes/kanzlei/class-ffwb-pruefung-admin.php:556
 #: includes/kanzlei/class-ffwb-pruefung-admin.php:577
@@ -422,7 +422,7 @@ msgid "Built-in form (recommended)"
 msgstr ""
 
 #: includes/class-ffwb-admin.php:502
-#: includes/class-ffwb-admin.php:1257
+#: includes/class-ffwb-admin.php:1262
 msgid "Fluent Forms"
 msgstr ""
 
@@ -779,456 +779,464 @@ msgstr ""
 msgid "Single warnings to your mailbox. Anything above comes in a summary report."
 msgstr ""
 
-#: includes/class-ffwb-admin.php:748
-msgid "Uninstall"
+#: includes/class-ffwb-admin.php:747
+msgid "Website runs behind a proxy or CDN (for example Cloudflare)"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:752
-msgid "Delete entries when the plugin is deleted"
+#: includes/class-ffwb-admin.php:748
+msgid "Off by default. Only switch it on if your website really runs behind such a service. Then many visitors share one address. The form then no longer turns visitors away when many withdrawals arrive from one address. It saves them, and you confirm them by hand. Above a hard limit it still asks visitors to withdraw by email. Better: have the filter ffwb_client_ip set up."
 msgstr ""
 
 #: includes/class-ffwb-admin.php:753
+msgid "Uninstall"
+msgstr ""
+
+#: includes/class-ffwb-admin.php:757
+msgid "Delete entries when the plugin is deleted"
+msgstr ""
+
+#: includes/class-ffwb-admin.php:758
 msgid "Off by default. The entries are the proof of withdrawals. Settings are always removed when the plugin is deleted."
 msgstr ""
 
-#: includes/class-ffwb-admin.php:768
+#: includes/class-ffwb-admin.php:773
 msgid "Please enter a valid email address."
 msgstr ""
 
-#: includes/class-ffwb-admin.php:769
+#: includes/class-ffwb-admin.php:774
 msgid "Please enter a path starting with / or an address starting with https://."
 msgstr ""
 
-#: includes/class-ffwb-admin.php:770
+#: includes/class-ffwb-admin.php:775
 msgid "Lowercase letters, digits and hyphens only."
 msgstr ""
 
-#: includes/class-ffwb-admin.php:771
+#: includes/class-ffwb-admin.php:776
 msgid "Please enter a hex colour like #103F46."
 msgstr ""
 
-#: includes/class-ffwb-admin.php:772
+#: includes/class-ffwb-admin.php:777
 msgid "Letters, digits, comma, space and hyphen only."
 msgstr ""
 
-#: includes/class-ffwb-admin.php:773
+#: includes/class-ffwb-admin.php:778
 msgid "This is not a valid CSS selector for the footer."
 msgstr ""
 
-#: includes/class-ffwb-admin.php:774
+#: includes/class-ffwb-admin.php:779
 msgid "Letters, digits, hyphen, underscore and spaces only."
 msgstr ""
 
-#: includes/class-ffwb-admin.php:775
+#: includes/class-ffwb-admin.php:780
 msgid "Please enter a whole number of 1 or more."
 msgstr ""
 
-#: includes/class-ffwb-admin.php:776
+#: includes/class-ffwb-admin.php:781
 msgid "Please choose one of the options."
 msgstr ""
 
-#: includes/class-ffwb-admin.php:829
+#: includes/class-ffwb-admin.php:834
 msgid "For your online marketer"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:830
+#: includes/class-ffwb-admin.php:835
 msgid "You normally do not need to change these fields."
 msgstr ""
 
-#: includes/class-ffwb-admin.php:835
+#: includes/class-ffwb-admin.php:840
 msgid "Save settings"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:841
-#: includes/class-ffwb-admin.php:1141
+#: includes/class-ffwb-admin.php:846
+#: includes/class-ffwb-admin.php:1146
 msgid "Test copy"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:842
+#: includes/class-ffwb-admin.php:847
 msgid "Sends an extra blind copy of every confirmation to the address below. It switches itself off after two hours at the latest."
 msgstr ""
 
 #. translators: 1: email address, 2: time
-#: includes/class-ffwb-admin.php:845
+#: includes/class-ffwb-admin.php:850
 #, php-format
 msgid "On: copy goes to %1$s until %2$s."
 msgstr ""
 
-#: includes/class-ffwb-admin.php:850
+#: includes/class-ffwb-admin.php:855
 msgid "Address for the test copy"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:853
+#: includes/class-ffwb-admin.php:858
 msgid "Switch on for two hours"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:855
+#: includes/class-ffwb-admin.php:860
 msgid "Switch off"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:907
+#: includes/class-ffwb-admin.php:912
 msgid "(required)"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:928
+#: includes/class-ffwb-admin.php:933
 msgid "Yes"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1032
+#: includes/class-ffwb-admin.php:1037
 msgid "The database table is missing. See the note at the top."
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1047
+#: includes/class-ffwb-admin.php:1052
 msgid "All"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1048
+#: includes/class-ffwb-admin.php:1053
 #: includes/class-ffwb-privacy.php:71
 msgid "Withdrawals"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1049
-#: includes/class-ffwb-admin.php:1104
-#: includes/class-ffwb-admin.php:1249
+#: includes/class-ffwb-admin.php:1054
+#: includes/class-ffwb-admin.php:1109
+#: includes/class-ffwb-admin.php:1254
 msgid "Spam"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1063
+#: includes/class-ffwb-admin.php:1068
 msgid "No entries yet."
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1072
+#: includes/class-ffwb-admin.php:1077
 msgid "Export as CSV"
 msgstr ""
 
 #. translators: %d: number of spam entries
-#: includes/class-ffwb-admin.php:1077
+#: includes/class-ffwb-admin.php:1082
 #, php-format
 msgid "Delete %d spam entry for good? This cannot be undone."
 msgid_plural "Delete all %d spam entries for good? This cannot be undone."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/class-ffwb-admin.php:1081
+#: includes/class-ffwb-admin.php:1086
 msgid "Delete all spam entries"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1085
+#: includes/class-ffwb-admin.php:1090
 msgid "Spam entries are deleted automatically after 30 days. Real withdrawals stay: they are the proof of the withdrawal."
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1089
+#: includes/class-ffwb-admin.php:1094
 msgid "No."
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1090
-#: includes/class-ffwb-admin.php:1243
+#: includes/class-ffwb-admin.php:1095
+#: includes/class-ffwb-admin.php:1248
 #: includes/class-ffwb-privacy.php:75
 msgid "Received"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1091
+#: includes/class-ffwb-admin.php:1096
 msgid "Name"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1092
-#: includes/class-ffwb-admin.php:1246
+#: includes/class-ffwb-admin.php:1097
+#: includes/class-ffwb-admin.php:1251
 #: includes/class-ffwb-privacy.php:87
 msgid "Email"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1093
-#: includes/class-ffwb-admin.php:1247
+#: includes/class-ffwb-admin.php:1098
+#: includes/class-ffwb-admin.php:1252
 #: includes/class-ffwb-privacy.php:91
 msgid "Contract"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1094
-#: includes/class-ffwb-admin.php:1250
+#: includes/class-ffwb-admin.php:1099
+#: includes/class-ffwb-admin.php:1255
 msgid "Confirmation"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1095
-#: includes/class-ffwb-admin.php:1251
+#: includes/class-ffwb-admin.php:1100
+#: includes/class-ffwb-admin.php:1256
 msgid "Source"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1096
+#: includes/class-ffwb-admin.php:1101
 msgid "Actions"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1112
-#: includes/class-ffwb-admin.php:1251
+#: includes/class-ffwb-admin.php:1117
+#: includes/class-ffwb-admin.php:1256
 msgid "Built-in form"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1137
+#: includes/class-ffwb-admin.php:1142
 msgid "No withdrawal received yet. As soon as someone sends the form on your page \"Vertrag widerrufen\", the withdrawal appears here."
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1139
+#: includes/class-ffwb-admin.php:1144
 msgid "You use Fluent Forms. Withdrawals sent with it are also in Fluent Forms under Entries."
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1139
+#: includes/class-ffwb-admin.php:1144
 msgid "Open Fluent Forms entries"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1141
+#: includes/class-ffwb-admin.php:1146
 msgid "Want to try it? Switch on the test copy in the Settings tab and send one withdrawal with your own email address."
 msgstr ""
 
 #. translators: %d: entry number
-#: includes/class-ffwb-admin.php:1154
+#: includes/class-ffwb-admin.php:1159
 #, php-format
 msgid "Delete spam entry #%d for good? This cannot be undone."
 msgstr ""
 
 #. translators: %d: entry number
-#: includes/class-ffwb-admin.php:1157
+#: includes/class-ffwb-admin.php:1162
 #, php-format
 msgid "Delete entry #%d for good? It is the proof of a withdrawal. Only delete it once you no longer need it as proof. This cannot be undone."
 msgstr ""
 
 #. translators: %d: entry number
-#: includes/class-ffwb-admin.php:1160
+#: includes/class-ffwb-admin.php:1165
 #, php-format
 msgid "Delete entry #%d"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1164
+#: includes/class-ffwb-admin.php:1169
 msgid "Delete"
 msgstr ""
 
 #. translators: %d: entry number in Fluent Forms
-#: includes/class-ffwb-admin.php:1201
+#: includes/class-ffwb-admin.php:1206
 #, php-format
 msgid "Fluent entry #%d (details in Fluent Forms)"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1213
+#: includes/class-ffwb-admin.php:1218
 msgid "sent"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1216
+#: includes/class-ffwb-admin.php:1221
 msgid "not sent (spam)"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1219
+#: includes/class-ffwb-admin.php:1224
 msgid "not sent (sent unusually fast or without a valid time stamp), please confirm by hand"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1222
+#: includes/class-ffwb-admin.php:1227
 msgid "not sent (limit reached), please confirm by hand"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1224
+#: includes/class-ffwb-admin.php:1229
 msgid "not sent, please confirm by hand"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1234
+#: includes/class-ffwb-admin.php:1239
 msgid "Back to the list"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1236
+#: includes/class-ffwb-admin.php:1241
 msgid "Entry not found."
 msgstr ""
 
 #. translators: %d: entry number
-#: includes/class-ffwb-admin.php:1240
+#: includes/class-ffwb-admin.php:1245
 #, php-format
 msgid "Entry #%d"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1244
+#: includes/class-ffwb-admin.php:1249
 #: includes/class-ffwb-privacy.php:79
 msgid "First name"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1245
+#: includes/class-ffwb-admin.php:1250
 #: includes/class-ffwb-privacy.php:83
 msgid "Last name"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1248
+#: includes/class-ffwb-admin.php:1253
 #: includes/class-ffwb-privacy.php:95
 msgid "Date"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1249
+#: includes/class-ffwb-admin.php:1254
 msgid "Withdrawal"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1261
+#: includes/class-ffwb-admin.php:1266
 msgid "Confirmation to send by hand"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1262
+#: includes/class-ffwb-admin.php:1267
 msgid "If this is a real person, send them this text by email today."
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1270
+#: includes/class-ffwb-admin.php:1275
 msgid "Confirmation text"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1306
+#: includes/class-ffwb-admin.php:1311
 msgid "Old WPCode snippet (read only)"
 msgstr ""
 
 #. translators: 1: time, 2: yes or no
-#: includes/class-ffwb-admin.php:1309
+#: includes/class-ffwb-admin.php:1314
 #, php-format
 msgid "Last run of the snippet: %1$s. Confirmation sent: %2$s."
 msgstr ""
 
 #. translators: 1: time, 2: yes or no
-#: includes/class-ffwb-admin.php:1309
+#: includes/class-ffwb-admin.php:1314
 msgid "yes"
 msgstr ""
 
 #. translators: 1: time, 2: yes or no
-#: includes/class-ffwb-admin.php:1309
+#: includes/class-ffwb-admin.php:1314
 msgid "no"
 msgstr ""
 
 #. translators: %d: number of entries
-#: includes/class-ffwb-admin.php:1312
+#: includes/class-ffwb-admin.php:1317
 #, php-format
 msgid "Entries waiting for the snippet summary report: %d."
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1315
+#: includes/class-ffwb-admin.php:1320
 msgid "Updates"
 msgstr ""
 
 #. translators: %s: version
-#: includes/class-ffwb-admin.php:1317
+#: includes/class-ffwb-admin.php:1322
 #, php-format
 msgid "Installed version: %s."
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1337
+#: includes/class-ffwb-admin.php:1342
 msgid "OK:"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1339
+#: includes/class-ffwb-admin.php:1344
 msgid "To do:"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1341
+#: includes/class-ffwb-admin.php:1346
 msgid "Note:"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1347
+#: includes/class-ffwb-admin.php:1352
 msgid "Full status"
 msgstr ""
 
 #. translators: %s: link
-#: includes/class-ffwb-admin.php:1362
+#: includes/class-ffwb-admin.php:1367
 #, php-format
 msgid "The page is published: %s"
 msgstr ""
 
 #. translators: %s: link
-#: includes/class-ffwb-admin.php:1365
+#: includes/class-ffwb-admin.php:1370
 #, php-format
 msgid "The page exists but is not published yet. %s"
 msgstr ""
 
 #. translators: %s: page address part
-#: includes/class-ffwb-admin.php:1368
+#: includes/class-ffwb-admin.php:1373
 #, php-format
 msgid "There is no page with the address %s yet. Use \"Create page\" on the Setup tab."
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1370
+#: includes/class-ffwb-admin.php:1375
 msgid "The built-in form is ready."
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1372
+#: includes/class-ffwb-admin.php:1377
 msgid "The built-in form cannot store entries: the database table is missing."
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1374
+#: includes/class-ffwb-admin.php:1379
 msgid "The form was not found on the page. Add the block \"Withdrawal button\" or the shortcode [fines_finest_widerrufsbutton]. With page builders this check may be wrong."
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1376
+#: includes/class-ffwb-admin.php:1381
 msgid "Your page seems to be built with a page builder. The plugin cannot check whether the form is on it. Open the page and look for yourself."
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1383
+#: includes/class-ffwb-admin.php:1388
 msgid "So that visitors can still withdraw, your page shows the plugin's own form instead."
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1385
+#: includes/class-ffwb-admin.php:1390
 msgid "Fluent Forms is not active."
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1387
+#: includes/class-ffwb-admin.php:1392
 msgid "No Fluent form number is set."
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1389
+#: includes/class-ffwb-admin.php:1394
 msgid "The Fluent form with this number does not exist."
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1391
+#: includes/class-ffwb-admin.php:1396
 msgid "The Fluent form is not published."
 msgstr ""
 
 #. translators: %d: form number
-#: includes/class-ffwb-admin.php:1394
+#: includes/class-ffwb-admin.php:1399
 #, php-format
 msgid "Fluent form %d is active."
 msgstr ""
 
 #. translators: %s: plugin name
-#: includes/class-ffwb-admin.php:1397
+#: includes/class-ffwb-admin.php:1402
 #, php-format
 msgid "Email sending probably runs via SMTP (%s is active). Send a test to a Gmail address to be sure."
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1399
+#: includes/class-ffwb-admin.php:1404
 msgid "Another plugin changes the email sending. This is probably an SMTP setup. Send a test to a Gmail address to be sure."
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1401
+#: includes/class-ffwb-admin.php:1406
 msgid "No mail plugin found. Without one, many confirmation emails land in spam or never arrive, especially at Gmail. A mail plugin such as FluentSMTP or WP Mail SMTP sends the emails through your real mailbox. If you are not sure how to set it up, ask your online marketer."
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1403
+#: includes/class-ffwb-admin.php:1408
 msgid "Settings are complete."
 msgstr ""
 
 #. translators: %s: list
-#: includes/class-ffwb-admin.php:1406
+#: includes/class-ffwb-admin.php:1411
 #, php-format
 msgid "Settings: still missing %s."
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1408
+#: includes/class-ffwb-admin.php:1413
 msgid "The footer link \"Vertrag widerrufen\" is visible to everyone."
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1410
+#: includes/class-ffwb-admin.php:1415
 msgid "Visitors do not see the footer link \"Vertrag widerrufen\" yet. You see it while logged in: scroll to the very bottom of your website. Behind the link it says in brackets what is still missing. Once that is fixed, everyone sees the link."
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1412
+#: includes/class-ffwb-admin.php:1417
 msgid "No footer link yet: the page is missing."
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1414
+#: includes/class-ffwb-admin.php:1419
 msgid "No withdrawal received yet."
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1418
+#: includes/class-ffwb-admin.php:1423
 msgid "No entries waiting for the summary report."
 msgstr ""
 
 #. translators: %d: number
-#: includes/class-ffwb-admin.php:1422
+#: includes/class-ffwb-admin.php:1427
 #, php-format
 msgid "%d entry has no confirmation yet and waits for the summary report. Please confirm by hand:"
 msgid_plural "%d entries have no confirmation yet and wait for the summary report. Please confirm by hand:"
@@ -1236,68 +1244,74 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: email address
-#: includes/class-ffwb-admin.php:1437
+#: includes/class-ffwb-admin.php:1442
 #, php-format
 msgid "Test copy is on and goes to %s."
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1439
-msgid "Your website probably runs behind a proxy, for example Cloudflare. Then many visitors share one address. The plugin cannot tell them apart. So that nobody is locked out, the plugin saves every withdrawal. If very many arrive at once, you confirm them by hand. Ask your online marketer to set up the filter ffwb_client_ip."
+#: includes/class-ffwb-admin.php:1444
+msgid "Please check: your website may run behind a proxy or CDN, for example Cloudflare. Then many visitors share one address. The plugin cannot tell them apart. If this is the case, ask your online marketer to set up the filter ffwb_client_ip, or switch on \"Website runs behind a proxy or CDN\" under Settings, For your online marketer."
 msgstr ""
 
 #. translators: %s: date and time
-#: includes/class-ffwb-admin.php:1442
+#: includes/class-ffwb-admin.php:1447
+#, php-format
+msgid "On %s a withdrawal came from a page that was older than 24 hours. It was saved, but the confirmation was not sent automatically. Please confirm it by hand. Your website probably keeps pages in its cache for too long. Ask your online marketer to exclude the page \"Vertrag widerrufen\" from the cache."
+msgstr ""
+
+#. translators: %s: date and time
+#: includes/class-ffwb-admin.php:1450
 #, php-format
 msgid "On %s the brake against too many withdrawals could not write to the database. It counted in another way instead. If this happens more often, ask your hosting company or your online marketer to check the database."
 msgstr ""
 
 #. translators: 1: time, 2: error
-#: includes/class-ffwb-admin.php:1458
+#: includes/class-ffwb-admin.php:1466
 #, php-format
 msgid "Last withdrawal %1$s: an error occurred (%2$s). Please confirm by hand."
 msgstr ""
 
 #. translators: 1: time, 2: entry number
-#: includes/class-ffwb-admin.php:1462
+#: includes/class-ffwb-admin.php:1470
 #, php-format
 msgid "Last withdrawal %1$s (entry #%2$d): confirmation sent."
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1464
+#: includes/class-ffwb-admin.php:1472
 msgid "A test copy went out as well."
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1469
+#: includes/class-ffwb-admin.php:1477
 msgid "marked as spam"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1471
+#: includes/class-ffwb-admin.php:1479
 msgid "sent unusually fast or without a valid time stamp"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1473
+#: includes/class-ffwb-admin.php:1481
 msgid "limit against misuse reached"
 msgstr ""
 
-#: includes/class-ffwb-admin.php:1475
+#: includes/class-ffwb-admin.php:1483
 msgid "settings incomplete or email sending failed"
 msgstr ""
 
 #. translators: 1: time, 2: entry number, 3: reason
-#: includes/class-ffwb-admin.php:1478
+#: includes/class-ffwb-admin.php:1486
 #, php-format
 msgid "Last withdrawal %1$s (entry #%2$d): no confirmation sent (%3$s). A warning or the summary report goes to the mailbox."
 msgstr ""
 
-#: includes/class-ffwb-formular.php:606
+#: includes/class-ffwb-formular.php:629
 msgid "Widerrufsbutton: The WPCode snippet is still running. Switch it off, then the plugin takes over."
 msgstr ""
 
-#: includes/class-ffwb-formular.php:612
+#: includes/class-ffwb-formular.php:635
 msgid "Widerrufsbutton: Fluent Forms is switched off or the form is missing. Visitors see the plugin's own form instead, so they can still withdraw."
 msgstr ""
 
-#: includes/class-ffwb-formular.php:619
+#: includes/class-ffwb-formular.php:642
 msgid "Widerrufsbutton: The database table is missing. Open the plugin settings for details."
 msgstr ""
 
@@ -1382,7 +1396,7 @@ msgstr ""
 
 #: includes/kanzlei/class-ffwb-pruefung-admin.php:41
 #: includes/kanzlei/class-ffwb-pruefung-admin.php:164
-#: includes/kanzlei/class-ffwb-pruefung.php:1188
+#: includes/kanzlei/class-ffwb-pruefung.php:1201
 msgid "Legal texts and review"
 msgstr ""
 
@@ -1775,9 +1789,9 @@ msgstr ""
 
 #: includes/kanzlei/class-ffwb-pruefung-admin.php:581
 #: includes/kanzlei/class-ffwb-pruefung-admin.php:609
-#: includes/kanzlei/class-ffwb-pruefung.php:861
-#: includes/kanzlei/class-ffwb-pruefung.php:917
-#: includes/kanzlei/class-ffwb-pruefung.php:950
+#: includes/kanzlei/class-ffwb-pruefung.php:874
+#: includes/kanzlei/class-ffwb-pruefung.php:930
+#: includes/kanzlei/class-ffwb-pruefung.php:963
 msgid "This review service is not registered."
 msgstr ""
 
@@ -1785,82 +1799,82 @@ msgstr ""
 msgid "Please tick at least one text."
 msgstr ""
 
-#: includes/kanzlei/class-ffwb-pruefung.php:824
+#: includes/kanzlei/class-ffwb-pruefung.php:837
 msgid "The review service sent an answer in an unknown format."
 msgstr ""
 
-#: includes/kanzlei/class-ffwb-pruefung.php:833
+#: includes/kanzlei/class-ffwb-pruefung.php:846
 msgid "The review service sent no valid case number."
 msgstr ""
 
-#: includes/kanzlei/class-ffwb-pruefung.php:838
+#: includes/kanzlei/class-ffwb-pruefung.php:851
 msgid "The review service sent an unknown status."
 msgstr ""
 
-#: includes/kanzlei/class-ffwb-pruefung.php:843
+#: includes/kanzlei/class-ffwb-pruefung.php:856
 msgid "The message from the review service is too long or not text."
 msgstr ""
 
-#: includes/kanzlei/class-ffwb-pruefung.php:864
-#: includes/kanzlei/class-ffwb-pruefung.php:920
-#: includes/kanzlei/class-ffwb-pruefung.php:953
+#: includes/kanzlei/class-ffwb-pruefung.php:877
+#: includes/kanzlei/class-ffwb-pruefung.php:933
+#: includes/kanzlei/class-ffwb-pruefung.php:966
 msgid "Not sent: first give your consent to the transfer."
 msgstr ""
 
-#: includes/kanzlei/class-ffwb-pruefung.php:870
+#: includes/kanzlei/class-ffwb-pruefung.php:883
 msgid "The review service reported an error. Nothing was marked as sent."
 msgstr ""
 
-#: includes/kanzlei/class-ffwb-pruefung.php:913
-#: includes/kanzlei/class-ffwb-pruefung.php:946
+#: includes/kanzlei/class-ffwb-pruefung.php:926
+#: includes/kanzlei/class-ffwb-pruefung.php:959
 msgid "There is no open case with a review service."
 msgstr ""
 
-#: includes/kanzlei/class-ffwb-pruefung.php:925
-#: includes/kanzlei/class-ffwb-pruefung.php:958
+#: includes/kanzlei/class-ffwb-pruefung.php:938
+#: includes/kanzlei/class-ffwb-pruefung.php:971
 msgid "The review service reported an error."
 msgstr ""
 
-#: includes/kanzlei/class-ffwb-pruefung.php:974
+#: includes/kanzlei/class-ffwb-pruefung.php:987
 msgid "There is no result yet."
 msgstr ""
 
-#: includes/kanzlei/class-ffwb-pruefung.php:978
+#: includes/kanzlei/class-ffwb-pruefung.php:991
 msgid "Please enter who checked the texts (at most 120 characters)."
 msgstr ""
 
-#: includes/kanzlei/class-ffwb-pruefung.php:982
+#: includes/kanzlei/class-ffwb-pruefung.php:995
 msgid "The name of the reviewer contains characters that are not allowed. Nothing was saved."
 msgstr ""
 
-#: includes/kanzlei/class-ffwb-pruefung.php:986
+#: includes/kanzlei/class-ffwb-pruefung.php:999
 msgid "Please enter a valid review date that is not in the future."
 msgstr ""
 
-#: includes/kanzlei/class-ffwb-pruefung.php:993
+#: includes/kanzlei/class-ffwb-pruefung.php:1006
 msgid "The result names a text block this plugin does not know. Nothing was saved."
 msgstr ""
 
 #. translators: 1: text block title, 2: version number
-#: includes/kanzlei/class-ffwb-pruefung.php:1004
+#: includes/kanzlei/class-ffwb-pruefung.php:1017
 #, php-format
 msgid "The result for \"%1$s\" (version %2$d) does not match any known version of this text. Nothing was saved. Please check the version and checksum."
 msgstr ""
 
-#: includes/kanzlei/class-ffwb-pruefung.php:1013
+#: includes/kanzlei/class-ffwb-pruefung.php:1026
 msgid "The notes are too long (at most 5000 characters). Nothing was saved."
 msgstr ""
 
-#: includes/kanzlei/class-ffwb-pruefung.php:1020
+#: includes/kanzlei/class-ffwb-pruefung.php:1033
 msgid "The approved text is too long (at most 50000 characters). Nothing was saved."
 msgstr ""
 
-#: includes/kanzlei/class-ffwb-pruefung.php:1023
-msgid "The approved text contains a stored password of a review service. Nothing was saved. Please check the result with the review service."
+#: includes/kanzlei/class-ffwb-pruefung.php:1036
+msgid "The approved text contains stored access data of a review service, for example a password. Nothing was saved. Please check the result with the review service."
 msgstr ""
 
 #. translators: 1: number checked, 2: total, 3: number changed after review
-#: includes/kanzlei/class-ffwb-pruefung.php:1182
+#: includes/kanzlei/class-ffwb-pruefung.php:1195
 #, php-format
 msgid "Legal texts: %1$d of %2$d checked, %3$d changed after review."
 msgstr ""

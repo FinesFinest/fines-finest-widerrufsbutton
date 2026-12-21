@@ -742,6 +742,11 @@ class FFWB_Admin {
 						'label' => __( 'Warnings per hour', 'fines-finest-widerrufsbutton' ),
 						'hilfe' => __( 'Single warnings to your mailbox. Anything above comes in a summary report.', 'fines-finest-widerrufsbutton' ),
 					),
+					'hinter_proxy'            => array(
+						'typ'   => 'haken',
+						'label' => __( 'Website runs behind a proxy or CDN (for example Cloudflare)', 'fines-finest-widerrufsbutton' ),
+						'hilfe' => __( 'Off by default. Only switch it on if your website really runs behind such a service. Then many visitors share one address. The form then no longer turns visitors away when many withdrawals arrive from one address. It saves them, and you confirm them by hand. Above a hard limit it still asks visitors to withdraw by email. Better: have the filter ffwb_client_ip set up.', 'fines-finest-widerrufsbutton' ),
+					),
 				),
 			),
 			array(
@@ -1327,7 +1332,7 @@ class FFWB_Admin {
 	public static function status_box( $kurz ) {
 		$p = FFWB_Status::pruefungen();
 		echo '<div class="ffwb-karte ffwb-status"><h2>' . esc_html__( 'Status', 'fines-finest-widerrufsbutton' ) . '</h2><ul class="ffwb-status-liste">';
-		$keys = $kurz ? array( 'seite', 'formular', 'smtp', 'fuss' ) : array( 'einstellungen', 'seite', 'formular', 'smtp', 'fuss', 'last', 'offen', 'test', 'proxy', 'bremse_db' );
+		$keys = $kurz ? array( 'seite', 'formular', 'smtp', 'fuss' ) : array( 'einstellungen', 'seite', 'formular', 'smtp', 'fuss', 'last', 'offen', 'test', 'proxy', 'cache', 'bremse_db' );
 		foreach ( $keys as $k ) {
 			if ( ! isset( $p[ $k ] ) ) {
 				continue;
@@ -1436,7 +1441,10 @@ class FFWB_Admin {
 				/* translators: %s: email address */
 				return esc_html( sprintf( __( 'Test copy is on and goes to %s.', 'fines-finest-widerrufsbutton' ), $z['adresse'] ) );
 			case 'proxy':
-				return esc_html__( 'Your website probably runs behind a proxy, for example Cloudflare. Then many visitors share one address. The plugin cannot tell them apart. So that nobody is locked out, the plugin saves every withdrawal. If very many arrive at once, you confirm them by hand. Ask your online marketer to set up the filter ffwb_client_ip.', 'fines-finest-widerrufsbutton' );
+				return esc_html__( 'Please check: your website may run behind a proxy or CDN, for example Cloudflare. Then many visitors share one address. The plugin cannot tell them apart. If this is the case, ask your online marketer to set up the filter ffwb_client_ip, or switch on "Website runs behind a proxy or CDN" under Settings, For your online marketer.', 'fines-finest-widerrufsbutton' );
+			case 'cache_alt':
+				/* translators: %s: date and time */
+				return esc_html( sprintf( __( 'On %s a withdrawal came from a page that was older than 24 hours. It was saved, but the confirmation was not sent automatically. Please confirm it by hand. Your website probably keeps pages in its cache for too long. Ask your online marketer to exclude the page "Vertrag widerrufen" from the cache.', 'fines-finest-widerrufsbutton' ), wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), (int) $z['zeit'] ) ) );
 			case 'bremse_db':
 				/* translators: %s: date and time */
 				return esc_html( sprintf( __( 'On %s the brake against too many withdrawals could not write to the database. It counted in another way instead. If this happens more often, ask your hosting company or your online marketer to check the database.', 'fines-finest-widerrufsbutton' ), wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), (int) $z['zeit'] ) ) );

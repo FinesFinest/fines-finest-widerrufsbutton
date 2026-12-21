@@ -279,8 +279,8 @@ class FFWB_Texte {
 		$ml  = '' !== $pf ? '<a href="mailto:' . esc_attr( $pf ) . '">' . esc_html( $pf ) . '</a>' : 'die E-Mail-Adresse im Impressum';
 		return '<p><strong>Diese Seite ist abgelaufen.</strong></p><p>'
 			. ( $sie
-				? 'Haben Sie gerade einen Widerruf geschickt, kommt die Eingangsbestätigung per E-Mail. Ist sie nach einer Stunde nicht da, schreiben Sie an ' . $ml . '.'
-				: 'Hast du gerade einen Widerruf geschickt, kommt die Eingangsbestätigung per E-Mail. Ist sie nach einer Stunde nicht da, schreib an ' . $ml . '.' )
+				? 'Ob Ihr Widerruf angekommen ist, sehen Sie an der Eingangsbestätigung per E-Mail. Haben Sie keine bekommen, schreiben Sie an ' . $ml . '.'
+				: 'Ob dein Widerruf angekommen ist, siehst du an der Eingangsbestätigung per E-Mail. Hast du keine bekommen, schreib an ' . $ml . '.' )
 			. '</p><p><a href="' . esc_url( $formular ) . '">Zum Formular</a></p>';
 	}
 
@@ -513,6 +513,31 @@ class FFWB_Texte {
 				return 'Zu viele Widerrufe insgesamt in kurzer Zeit (Schutz gegen Missbrauch). Weitere kommen gesammelt in einem Bericht.';
 		}
 		return 'Der Mailversand der Website ist fehlgeschlagen.';
+	}
+
+	/**
+	 * Notfall-Warnung: Widerruf eingegangen, aber nicht gespeichert. Mit allen Angaben.
+	 *
+	 * @param string $zeit      Eingangszeit.
+	 * @param array  $d         Daten (name, email, vertrag, datum, zeit).
+	 * @param string $email_roh Eingegebene Adresse (falls sie ungültig war).
+	 * @param bool   $gesendet  Ging die Eingangsbestätigung raus.
+	 * @return array betreff, text.
+	 */
+	public static function notfall_warnung( $zeit, $d, $email_roh, $gesendet ) {
+		$c  = FFWB_Settings::all();
+		$t  = 'Über „Vertrag widerrufen“ ist ein Widerruf eingegangen (' . $zeit . '). Die Website konnte ihn aber nicht speichern. Diese E-Mail ist darum der einzige Nachweis. Bitte heb sie auf.' . "\n\n";
+		$t .= 'Name: ' . $d['name'] . "\nE-Mail-Adresse: " . ( '' !== $d['email'] ? $d['email'] : $email_roh ) . "\nVertrag: " . $d['vertrag'] . "\n" . $c['datum_label'] . ': ' . ( '' !== $d['datum'] ? $d['datum'] : 'keine Angabe' ) . "\nEingegangen am: " . $zeit . "\n\n";
+		if ( $gesendet ) {
+			$t .= 'Die automatische Eingangsbestätigung ist rausgegangen.' . "\n";
+		} else {
+			$t .= 'Die automatische Eingangsbestätigung ist nicht rausgegangen. Bitte noch heute erledigen: Schick der Person den Text unten als E-Mail an die angegebene Adresse. Das Gesetz verlangt die Bestätigung unverzüglich.' . "\n\n" . self::bestaetigung_text( $d );
+		}
+		$t .= "\nBitte lass auch prüfen, warum die Website nicht speichern konnte (Datenbank, Speicherplatz).";
+		return array(
+			'betreff' => 'Achtung: Widerruf eingegangen, aber nicht gespeichert',
+			'text'    => $t,
+		);
 	}
 
 	/**

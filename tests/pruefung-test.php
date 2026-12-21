@@ -495,6 +495,26 @@ try {
 	FFWB_PT::gleich( FFWB_Pruefung::ergebnis_abholen(), 8, 'S9: Prüfername mit . , - ( ) & erlaubt' );
 	$frei = wp_json_encode( FFWB_Pruefung::daten() );
 	FFWB_PT::pruef( false !== strpos( $frei, 'Dr. Muster & Partner' ) && false !== strpos( $frei, 'kanzlei.example\/api darin' ), 'S9: freigegebener Text ohne Passwort unverändert gespeichert' );
+	// Runde 3, F5: alle gespeicherten Zugangswerte außer Adressen, auch von nicht mehr aktiven Adaptern, ab 8 Zeichen, roh und bereinigt.
+	$zg_alt                   = get_option( 'ffwb_pruefung_zugang', array() );
+	$zg                       = is_array( $zg_alt ) ? $zg_alt : array();
+	$zg['alter_adapter']      = array(
+		'nutzer' => 'kanzlei-nutzer-77',
+		'kurz'   => 'abc1234',
+		'adr'    => 'https://alt.example/geheim-pfad',
+		'pw'     => 'Geheim<b>Wort1</b>',
+		'pw2'    => 'SuperGeheim99',
+	);
+	update_option( 'ffwb_pruefung_zugang', $zg, false );
+	FFWB_PT::gleich( FFWB_Pruefung::enthaelt_passwort( 'Text mit kanzlei-nutzer-77 darin' ), true, 'F5: Textfeld eines nicht aktiven Adapters erkannt' );
+	FFWB_PT::gleich( FFWB_Pruefung::enthaelt_passwort( 'Text mit abc1234 darin' ), false, 'F5: Werte unter 8 Zeichen zählen nicht' );
+	FFWB_PT::gleich( FFWB_Pruefung::enthaelt_passwort( 'Siehe https://alt.example/geheim-pfad' ), false, 'F5: Adressen zählen nicht' );
+	FFWB_PT::gleich( FFWB_Pruefung::enthaelt_passwort( 'Text GeheimWort1 Ende' ), true, 'F5: Wert nach Bereinigung erkannt' );
+	FFWB_PT::gleich( FFWB_Pruefung::enthaelt_passwort( '<p>Geheim<b>Wort1</b></p>' ), true, 'F5: Wert roh erkannt' );
+	FFWB_PT::gleich( FFWB_Pruefung::enthaelt_passwort( 'Super<i></i>Geheim99' ), true, 'F5: bereinigter Text erkannt' );
+	FFWB_PT::gleich( FFWB_Pruefung::enthaelt_passwort( 'Ganz normaler Text ohne Zugangsdaten' ), false, 'F5: normaler Text bleibt erlaubt' );
+	update_option( 'ffwb_pruefung_zugang', $zg_alt, false );
+
 	FFWB_Pruefung::einreichen( 'testkanzlei' );
 	FFWB_PT_Kanzlei::$ergebnis = FFWB_PT::ergebnis_alle( 'Testkanzlei' );
 	FFWB_PT::gleich( FFWB_Pruefung::ergebnis_abholen(), 8, 'Gültiges Ergebnis vom Adapter übernommen' );

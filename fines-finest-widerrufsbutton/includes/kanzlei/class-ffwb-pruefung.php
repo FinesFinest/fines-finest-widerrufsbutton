@@ -736,21 +736,34 @@ class FFWB_Pruefung {
 	}
 
 	/**
-	 * Steht ein gespeichertes Passwort einer Prüfstelle im Text? Für den freigegebenen Text: Der
-	 * wird nicht still geändert. Steckt ein Passwort darin, lehnt das Plugin das Ergebnis ab.
+	 * Steht ein gespeicherter Zugangswert einer Prüfstelle im Text? Für den freigegebenen Text: Der
+	 * wird nicht still geändert. Steckt ein Zugangswert darin, lehnt das Plugin das Ergebnis ab.
+	 * Geprüft werden alle gespeicherten Werte aller Prüfstellen (auch von Adaptern, die nicht mehr
+	 * aktiv sind) außer Adressen (https://…), ab 8 Zeichen. Text und Wert werden roh und bereinigt
+	 * verglichen, damit auch eine Bereinigung den Wert nicht unkenntlich durchrutschen lässt.
 	 *
 	 * @param string $t Text.
 	 * @return bool
 	 */
 	public static function enthaelt_passwort( $t ) {
-		foreach ( self::stellen() as $id => $s ) {
-			foreach ( self::felder( $s ) as $k => $f ) {
-				if ( 'passwort' !== $f['typ'] ) {
+		$t     = (string) $t;
+		$texte = array_unique( array( $t, self::normalisieren( wp_kses_post( wp_check_invalid_utf8( $t, true ) ) ), wp_strip_all_tags( $t ) ) );
+		$z     = get_option( self::OPTION_ZUGANG, array() );
+		foreach ( is_array( $z ) ? $z : array() as $werte ) {
+			foreach ( is_array( $werte ) ? $werte : array() as $v ) {
+				if ( ! is_string( $v ) || preg_match( '#^https?://#i', trim( $v ) ) ) {
 					continue;
 				}
-				$v = self::zugang( $id, $k );
-				if ( strlen( $v ) >= 4 && false !== strpos( $t, $v ) ) {
-					return true;
+				$formen = array_unique( array( $v, trim( $v ), wp_kses_post( $v ), wp_strip_all_tags( $v ), sanitize_text_field( $v ) ) );
+				foreach ( $formen as $f ) {
+					if ( strlen( $f ) < 8 ) {
+						continue;
+					}
+					foreach ( $texte as $tx ) {
+						if ( false !== strpos( $tx, $f ) ) {
+							return true;
+						}
+					}
 				}
 			}
 		}
@@ -1020,7 +1033,7 @@ class FFWB_Pruefung {
 					return new WP_Error( 'ffwb_ergebnis', __( 'The approved text is too long (at most 50000 characters). Nothing was saved.', 'fines-finest-widerrufsbutton' ) );
 				}
 				if ( self::enthaelt_passwort( $b['freigegebener_text'] ) ) {
-					return new WP_Error( 'ffwb_ergebnis', __( 'The approved text contains a stored password of a review service. Nothing was saved. Please check the result with the review service.', 'fines-finest-widerrufsbutton' ) );
+					return new WP_Error( 'ffwb_ergebnis', __( 'The approved text contains stored access data of a review service, for example a password. Nothing was saved. Please check the result with the review service.', 'fines-finest-widerrufsbutton' ) );
 				}
 				$frei = self::normalisieren( wp_kses_post( wp_check_invalid_utf8( $b['freigegebener_text'], true ) ) );
 			}

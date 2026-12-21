@@ -154,7 +154,7 @@ const stempel = Date.now().toString( 36 );
 	pruef( ! text2.includes( 'nojs-' + stempel ), 'S7: zweiter Aufruf zeigt die Adresse nicht mehr' );
 	// Nachprüfung 6: zweiter Aufruf neutral, ohne „ist eingegangen“.
 	const danke2 = ( text2.split( 'id="ffwb-danke"' )[ 1 ] || '' ).split( '</div>' )[ 0 ];
-	pruef( danke2.includes( 'abgelaufen' ) && ! danke2.includes( 'eingegangen' ) && ! danke2.includes( 'angekommen' ), 'N6: eingelöster Schlüssel zeigt eine neutrale Meldung', danke2.slice( 0, 200 ) );
+	pruef( danke2.includes( 'abgelaufen' ) && ! danke2.includes( 'ist eingegangen' ) && ! danke2.includes( 'ist angekommen' ), 'N6: eingelöster Schlüssel zeigt eine neutrale Meldung', danke2.slice( 0, 200 ) );
 	pruef( 'no-referrer' === kopf[ 'referrer-policy' ] && /no-cache|no-store/.test( kopf[ 'cache-control' ] || '' ), 'S7: Kopfzeilen ohne Cache und ohne Referrer', JSON.stringify( [ kopf[ 'referrer-policy' ], kopf[ 'cache-control' ] ] ) );
 	await ctx.close();
 }

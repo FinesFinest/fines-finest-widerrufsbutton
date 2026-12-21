@@ -24,8 +24,13 @@ rm -f "$ZIP" "dist/$SLUG.bundle"
 git -c core.autocrlf=false -c core.eol=lf archive --format=zip --prefix="$SLUG/" -o "$ZIP" "HEAD:$SLUG"
 git bundle create "dist/$SLUG.bundle" --all
 
-# Prüfen: keine Textdatei im ZIP mit CRLF.
-if command -v unzip > /dev/null 2>&1; then
+# Prüfen: keine Textdatei im ZIP mit CRLF. Ohne unzip keine Prüfung, also kein ZIP.
+if ! command -v unzip > /dev/null 2>&1; then
+	echo "Abbruch: unzip fehlt, die Prüfung auf Windows-Zeilenenden ist nicht möglich." >&2
+	rm -f "$ZIP"
+	exit 1
+fi
+{
 	CRLF=0
 	while IFS= read -r f; do
 		case "$f" in
@@ -42,7 +47,7 @@ if command -v unzip > /dev/null 2>&1; then
 		exit 1
 	fi
 	echo "ZIP ohne CRLF geprüft."
-fi
+}
 
 echo "Gebaut:"
 ls -l "$ZIP" "dist/$SLUG.bundle"

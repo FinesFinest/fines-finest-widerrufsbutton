@@ -397,7 +397,7 @@ try {
 	$danke->setAccessible( true );
 	$danke->setValue( null, null );
 	$html = strstr( FFWB_Formular::shortcode( array() ), 'id="ffwb-danke"' );
-	FFWB_Test::pruef( false !== strpos( $html, 'abgelaufen' ) && false === strpos( $html, 'eingegangen' ) && false === strpos( $html, 'angekommen' ), 'N6: abgelaufener Schlüssel ohne „Bestätigung gesendet“' );
+	FFWB_Test::pruef( false !== strpos( $html, 'abgelaufen' ) && false === strpos( $html, 'ist eingegangen' ) && false === strpos( $html, 'ist angekommen' ) && false !== strpos( $html, 'Ob dein Widerruf angekommen ist' ), 'N6: abgelaufener Schlüssel ohne „Bestätigung gesendet“' );
 	set_transient( 'ffwb_danke_gueltig1234', array( 'email' => 'n6@beispiel-kundin.example', 'gesendet' => true ), 60 );
 	$_GET['ffwb_ok'] = 'gueltig1234';
 	$danke->setValue( null, null );
@@ -686,43 +686,126 @@ try {
 	FFWB_Test::gleich( (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}ffwb_eintraege" ) - $vor, $max, 'S4: abgewiesene Flut speichert nichts' );
 	FFWB_Test::$jetzt = 0;
 
-	// Nachprüfung 2: Hinter einem Proxy ohne Filter ffwb_client_ip keine Flut-Sperre. Alles wird
-	// gespeichert, ab der Grenze kommt die Bestätigung von Hand. Der Status erklärt das.
+	// Runde 3, F1: Proxy-Kopfzeilen schalten die Flut-Sperre nicht ab. Sie zählen nur für den Hinweis im Status.
 	FFWB_Test::bremse_leeren();
-	delete_option( 'ffwb_hinweis_proxy' );
 	FFWB_Test::$jetzt = time();
-	FFWB_Test::$mails = array();
 	$_SERVER['HTTP_X_FORWARDED_FOR'] = '198.51.100.77';
-	FFWB_Test::gleich( FFWB_Kern::proxy_ohne_filter(), true, 'N2: Proxy ohne Filter erkannt' );
-	$vor  = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}ffwb_eintraege" );
+	$_SERVER['HTTP_CF_CONNECTING_IP'] = '198.51.100.78';
+	FFWB_Test::gleich( FFWB_Kern::hinter_proxy(), false, 'F1: Einstellung „hinter Proxy“ ist standardmäßig aus' );
 	$flut = 0;
-	$hand = 0;
 	for ( $i = 1; $i <= $max + 2; $i++ ) {
-		$r = FFWB_Test::eingang( "proxy$i@beispiel-kundin.example", '203.0.113.150' );
+		$r = FFWB_Test::eingang( "kopf$i@beispiel-kundin.example", '203.0.113.151' );
 		if ( ! empty( $r['flut'] ) ) {
 			++$flut;
 		}
-		if ( $r['ok'] && ! $r['gesendet'] ) {
+	}
+	FFWB_Test::gleich( $flut, 2, 'F1: Kopfzeilen allein schalten die Flut-Sperre nicht ab' );
+	FFWB_Test::gleich( (int) get_option( 'ffwb_hinweis_proxy', 0 ), 0, 'F1: Eingänge setzen keinen dauerhaften Proxy-Hinweis' );
+	$st = FFWB_Status::pruefungen();
+	FFWB_Test::pruef( isset( $st['proxy'] ) && null === $st['proxy']['ok'] && false !== strpos( FFWB_Admin::status_text( $st['proxy'] ), 'ffwb_client_ip' ), 'F1: Status-Aufruf mit Proxy-Kopfzeilen zeigt einen Prüfhinweis' );
+	unset( $_SERVER['HTTP_X_FORWARDED_FOR'], $_SERVER['HTTP_CF_CONNECTING_IP'] );
+	FFWB_Test::pruef( ! isset( FFWB_Status::pruefungen()['proxy'] ), 'F1: Status-Aufruf ohne Kopfzeilen zeigt keinen Proxy-Hinweis' );
+
+	// Runde 3, F1: Mit der Einstellung „hinter Proxy“ wird gespeichert, Bestätigung von Hand.
+	// Ab dem 20-Fachen der Grenze je Verbindung gilt auch dort die Sperre.
+	FFWB_Test::einrichten( array( 'hinter_proxy' => 1 ) );
+	FFWB_Test::gleich( FFWB_Kern::hinter_proxy(), true, 'F1: Einstellung „hinter Proxy“ gespeichert' );
+	FFWB_Test::bremse_leeren();
+	FFWB_Test::$mails = array();
+	$grenze = 20 * (int) FFWB_Settings::get( 'bremse' )['ip_stunde'];
+	$vor    = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}ffwb_eintraege" );
+	$flut   = 0;
+	$hand   = 0;
+	$erste  = 0;
+	for ( $i = 1; $i <= $grenze + 2; $i++ ) {
+		$r = FFWB_Test::eingang( "proxy$i@beispiel-kundin.example", '203.0.113.150' );
+		if ( ! empty( $r['flut'] ) ) {
+			++$flut;
+			$erste = $erste ? $erste : $i;
+		} elseif ( $r['ok'] && ! $r['gesendet'] ) {
 			++$hand;
 		}
 	}
-	FFWB_Test::gleich( $flut, 0, 'N2: hinter Proxy keine Flut-Sperre' );
-	FFWB_Test::gleich( (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}ffwb_eintraege" ) - $vor, $max + 2, 'N2: hinter Proxy alles gespeichert' );
-	FFWB_Test::pruef( $hand >= 2 && $r['ok'] && ! $r['gesendet'], 'N2: über der Grenze Bestätigung von Hand', "von Hand: $hand" );
-	$st = FFWB_Status::pruefungen();
-	FFWB_Test::pruef( isset( $st['proxy'] ) && false !== strpos( FFWB_Admin::status_text( $st['proxy'] ), 'ffwb_client_ip' ), 'N2: Status erklärt den Filter ffwb_client_ip' );
-	// Mit Filter gilt die Flut-Sperre wieder, der Hinweis verschwindet.
-	$f = function ( $ip ) {
-		return $ip;
-	};
-	add_filter( 'ffwb_client_ip', $f );
-	FFWB_Test::gleich( FFWB_Kern::proxy_ohne_filter(), false, 'N2: mit Filter kein Proxy-Fall' );
-	FFWB_Test::gleich( FFWB_Kern::flut_stufe(), 'sperre', 'N2: mit Filter wieder Flut-Sperre' );
-	FFWB_Test::pruef( ! isset( FFWB_Status::pruefungen()['proxy'] ), 'N2: mit Filter kein Hinweis' );
-	remove_filter( 'ffwb_client_ip', $f );
+	FFWB_Test::gleich( $flut, 2, 'F1: hinter Proxy erst über dem 20-Fachen gesperrt' );
+	FFWB_Test::gleich( $erste, $grenze + 1, 'F1: Sperre genau ab dem 20-Fachen' );
+	FFWB_Test::gleich( (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}ffwb_eintraege" ) - $vor, $grenze, 'F1: hinter Proxy bis zur Obergrenze alles gespeichert' );
+	FFWB_Test::pruef( $hand >= $grenze - (int) FFWB_Settings::get( 'bremse' )['ip_stunde'], 'F1: über der normalen Grenze Bestätigung von Hand', "von Hand: $hand" );
+	FFWB_Test::pruef( false !== strpos( FFWB_Formular::flut_html(), 'E-Mail' ), 'F1: Sperre bittet, per E-Mail zu widerrufen' );
+	$_SERVER['HTTP_X_FORWARDED_FOR'] = '198.51.100.77';
+	FFWB_Test::pruef( ! isset( FFWB_Status::pruefungen()['proxy'] ), 'F1: mit Einstellung kein Proxy-Hinweis' );
 	unset( $_SERVER['HTTP_X_FORWARDED_FOR'] );
-	delete_option( 'ffwb_hinweis_proxy' );
+	FFWB_Test::einrichten( array( 'hinter_proxy' => 0 ) );
+	// Filter ffwb_hinter_proxy wirkt wie die Einstellung.
+	$an = '__return_true';
+	add_filter( 'ffwb_hinter_proxy', $an );
+	FFWB_Test::gleich( FFWB_Kern::hinter_proxy(), true, 'F1: Filter ffwb_hinter_proxy schaltet ein' );
+	remove_filter( 'ffwb_hinter_proxy', $an );
+	FFWB_Test::gleich( FFWB_Kern::hinter_proxy(), false, 'F1: ohne Filter wieder aus' );
 	FFWB_Test::$jetzt = 0;
+
+	// Runde 3, F2: Speichern scheitert. Immer sofort eine Mail mit allen Angaben ans Postfach.
+	FFWB_Test::bremse_leeren();
+	FFWB_Test::$jetzt = time();
+	FFWB_Test::$mails = array();
+	$kein_insert = function ( $sql ) use ( $wpdb ) {
+		return ( 0 === stripos( ltrim( $sql ), 'INSERT INTO' ) && false !== strpos( $sql, $wpdb->prefix . 'ffwb_eintraege' ) ) ? 'SELECT * FROM ffwb_gibt_es_nicht_' . wp_rand() : $sql;
+	};
+	add_filter( 'query', $kein_insert );
+	$alt_unter = $wpdb->suppress_errors( true );
+	// Zu schnell abgeschickt (Stufe „zeit“), dazu der Deckel für Warnungen voll: Die Notfall-Mail geht trotzdem raus.
+	for ( $i = 0; $i < 50; $i++ ) {
+		FFWB_Kern::zaehlen( 'warnung|stunde', HOUR_IN_SECONDS );
+	}
+	$ts = (string) FFWB_Kern::now();
+	$r  = FFWB_Test::eingang( 'nichtgespeichert@beispiel-kundin.example', '203.0.113.160', array( 'ffwb_ts' => $ts, 'ffwb_tsig' => FFWB_Formular::signatur( 'ts|' . $ts ) ) );
+	$notfall = array_values( array_filter( FFWB_Test::$mails, function ( $m ) { return false !== strpos( $m['subject'], 'nicht gespeichert' ); } ) );
+	FFWB_Test::pruef( $r['ok'] && 0 === (int) $r['id'], 'F2: nicht gespeichert, Notfall-Mail ging raus, Besucher*in sieht Danke' );
+	FFWB_Test::pruef( 1 === count( $notfall ) && 'kontakt@test-widerruf.example' === $notfall[0]['to'] && false !== strpos( $notfall[0]['message'], 'nichtgespeichert@beispiel-kundin.example' ) && false !== strpos( $notfall[0]['message'], 'Erika Mustermann' ) && false !== strpos( $notfall[0]['message'], 'Kurs Frühling' ), 'F2: Notfall-Mail mit vollen Angaben ans Postfach, trotz Stufe und Deckel' );
+	// Auch die Notfall-Mail scheitert: Fehlermeldung statt Danke.
+	FFWB_Test::$mails = array();
+	$mail_kaputt = function ( $pre ) {
+		return false;
+	};
+	add_filter( 'pre_wp_mail', $mail_kaputt, 99 );
+	$r = FFWB_Test::eingang( 'garnichts@beispiel-kundin.example', '203.0.113.161' );
+	remove_filter( 'pre_wp_mail', $mail_kaputt, 99 );
+	FFWB_Test::pruef( ! $r['ok'] && array() === $r['fehler'] && ! $r['flut'], 'F2: Speichern und Notfall-Mail gescheitert: Fehler statt „angekommen“' );
+	// Dasselbe über die REST-Schnittstelle: Antwort ohne ok, das Skript zeigt die Fehlermeldung mit Postfach.
+	add_filter( 'pre_wp_mail', $mail_kaputt, 99 );
+	$req = new WP_REST_Request( 'POST', '/' . FFWB_Formular::REST_NS . '/widerruf' );
+	$ts  = (string) ( FFWB_Kern::now() - 60 );
+	$req->set_body_params(
+		array(
+			'ffwb_vorname'       => 'Erika',
+			'ffwb_nachname'      => 'Mustermann',
+			'ffwb_email'         => 'rest-garnichts@beispiel-kundin.example',
+			'ffwb_vertrag'       => 'Kurs Frühling',
+			'ffwb_zusatz'        => '',
+			'ffwb_ts'            => $ts,
+			'ffwb_tsig'          => FFWB_Formular::signatur( 'ts|' . $ts ),
+			'ffwb_zwei_schritte' => '1',
+		)
+	);
+	$res = FFWB_Formular::rest( $req );
+	remove_filter( 'pre_wp_mail', $mail_kaputt, 99 );
+	FFWB_Test::pruef( 400 === $res->get_status() && empty( $res->get_data()['ok'] ) && ! isset( $res->get_data()['danke'] ), 'F2: REST meldet den Fehler statt Danke' );
+	$wpdb->suppress_errors( $alt_unter );
+	remove_filter( 'query', $kein_insert );
+	FFWB_Test::pruef( false !== strpos( FFWB_Texte::t( 'f_server' ), 'noch nicht angekommen' ), 'F2: Fehlermeldung sagt „noch nicht angekommen“ und nennt das Postfach' );
+	FFWB_Test::$jetzt = 0;
+
+	// Runde 3, H1: Eingang von einer Seite älter als 24 Stunden zeigt einen Hinweis im Status.
+	FFWB_Test::bremse_leeren();
+	delete_option( 'ffwb_hinweis_cache' );
+	FFWB_Test::pruef( ! isset( FFWB_Status::pruefungen()['cache'] ), 'H1: ohne Anlass kein Cache-Hinweis' );
+	$alt = (string) ( FFWB_Kern::now() - 2 * DAY_IN_SECONDS );
+	FFWB_Test::eingang( 'cachehinweis@beispiel-kundin.example', '203.0.113.162', array( 'ffwb_ts' => $alt, 'ffwb_tsig' => FFWB_Formular::signatur( 'ts|' . $alt ) ) );
+	$st = FFWB_Status::pruefungen();
+	FFWB_Test::pruef( isset( $st['cache'] ) && false !== strpos( FFWB_Admin::status_text( $st['cache'] ), '24' ), 'H1: Status erklärt den zu langen Seitencache' );
+	delete_option( 'ffwb_hinweis_cache' );
+	$ts = (string) FFWB_Kern::now();
+	FFWB_Test::eingang( 'schnell-h1@beispiel-kundin.example', '203.0.113.163', array( 'ffwb_ts' => $ts, 'ffwb_tsig' => FFWB_Formular::signatur( 'ts|' . $ts ) ) );
+	FFWB_Test::pruef( ! isset( FFWB_Status::pruefungen()['cache'] ), 'H1: zu schnell abgeschickt setzt keinen Cache-Hinweis' );
 	// S4: Sammelbericht nennt, dass mehr als 500 offen sind.
 	update_option( 'ffwb_offen_mehr', 42, false );
 	FFWB_Test::pruef( false !== strpos( FFWB_Texte::sammelbericht( array( 'Zeile' ), false, true, 42 )['text'], '42 weitere' ), 'S4: Sammelbericht nennt die Zahl über 500' );

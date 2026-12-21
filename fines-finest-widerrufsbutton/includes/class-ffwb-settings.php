@@ -65,6 +65,7 @@ class FFWB_Settings {
 			'fuss_ziel'          => '',
 			'fuss_stil'          => 'fett',
 			'bremse'             => self::bremse_defaults(),
+			'hinter_proxy'       => 0,
 			'eintraege_loeschen' => 0,
 		);
 	}
@@ -314,6 +315,7 @@ class FFWB_Settings {
 			$w['bremse'][ $k ] = $zahl;
 		}
 
+		$w['hinter_proxy']       = ! empty( $roh['hinter_proxy'] ) ? 1 : 0;
 		$w['eintraege_loeschen'] = ! empty( $roh['eintraege_loeschen'] ) ? 1 : 0;
 
 		if ( '' === $w['absender_name'] ) {

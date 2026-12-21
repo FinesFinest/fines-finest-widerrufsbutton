@@ -313,13 +313,26 @@ class FFWB_Formular {
 	 * @return bool
 	 */
 	public static function zeit_pruefen( $q ) {
+		return '' !== self::zeit_grund( $q );
+	}
+
+	/**
+	 * Grund für die Bestätigung von Hand: leer (keiner), „signatur“, „schnell“ oder „alt“.
+	 *
+	 * @param array $q Rohdaten.
+	 * @return string
+	 */
+	public static function zeit_grund( $q ) {
 		$ts  = isset( $q['ffwb_ts'] ) && is_scalar( $q['ffwb_ts'] ) ? (string) $q['ffwb_ts'] : '';
 		$sig = isset( $q['ffwb_tsig'] ) && is_scalar( $q['ffwb_tsig'] ) ? (string) $q['ffwb_tsig'] : '';
 		if ( ! preg_match( '/^\d{1,12}$/D', $ts ) || ! hash_equals( self::signatur( 'ts|' . $ts ), $sig ) ) {
-			return true;
+			return 'signatur';
 		}
 		$alter = FFWB_Kern::now() - (int) $ts;
-		return $alter < self::mindestzeit() || $alter > self::TS_MAX;
+		if ( $alter > self::TS_MAX ) {
+			return 'alt';
+		}
+		return $alter < self::mindestzeit() ? 'schnell' : '';
 	}
 
 	/**
@@ -348,7 +361,7 @@ class FFWB_Formular {
 			return $nein;
 		}
 		// Flut von derselben Verbindung: nichts speichern, Besucher*in soll per E-Mail widerrufen.
-		// Hinter einem Proxy ohne Filter: speichern, Bestätigung von Hand.
+		// Hinter einem Proxy (Einstellung): speichern, Bestätigung von Hand, bis zur harten Obergrenze.
 		$flut = FFWB_Kern::flut_stufe();
 		if ( 'sperre' === $flut ) {
 			$nein['flut'] = true;
@@ -374,6 +387,11 @@ class FFWB_Formular {
 				);
 			}
 		}
+		$grund = self::zeit_grund( $q );
+		if ( 'alt' === $grund && ! $spam ) {
+			// Seite älter als 24 Stunden: Der Seitencache hält sie zu lange. Hinweis im Status.
+			FFWB_Kern::hinweis_merken( 'ffwb_hinweis_cache' );
+		}
 		$id = FFWB_Eintraege::anlegen(
 			array_merge(
 				$w,
@@ -393,9 +411,14 @@ class FFWB_Formular {
 				'vertrag'  => $w['vertrag'],
 				'datum'    => $w['datum'],
 				'spam'     => $spam,
-				'pruefen'  => self::zeit_pruefen( $q ) || 'hand' === $flut,
+				'pruefen'  => '' !== $grund || 'hand' === $flut,
 			)
 		);
+		// Nicht gespeichert und auch die Notfall-Mail mit allen Angaben ging nicht raus: Dann ist der
+		// Widerruf nirgends angekommen. Besucher*in bekommt die Fehlermeldung mit dem Postfach.
+		if ( ! $id && ! $spam && false === $erg['notfall'] && ! $erg['gesendet'] ) {
+			return $nein;
+		}
 		FFWB_Eintraege::ergebnis( $id, $erg['gesendet'], $erg['gebremst'] );
 		if ( ! $spam ) {
 			set_transient(

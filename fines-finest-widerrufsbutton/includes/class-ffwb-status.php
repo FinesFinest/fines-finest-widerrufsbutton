@@ -222,11 +222,19 @@ class FFWB_Status {
 		);
 
 		// Hinweise nur, wenn es in den letzten 30 Tagen einen Anlass gab.
-		$proxy = FFWB_Kern::hinweis( 'ffwb_hinweis_proxy' );
-		if ( $proxy && ! has_filter( 'ffwb_client_ip' ) ) {
+		// Proxy: nur die Anfrage, mit der du diesen Reiter gerade öffnest. Fremde können den Hinweis nicht setzen.
+		if ( FFWB_Kern::proxy_kopfzeilen() && ! FFWB_Kern::hinter_proxy() && ! has_filter( 'ffwb_client_ip' ) ) {
 			$out['proxy'] = array(
 				'ok'   => null,
 				'code' => 'proxy',
+			);
+		}
+		$cache = FFWB_Kern::hinweis( 'ffwb_hinweis_cache' );
+		if ( $cache ) {
+			$out['cache'] = array(
+				'ok'   => false,
+				'code' => 'cache_alt',
+				'zeit' => $cache,
 			);
 		}
 		$db = FFWB_Kern::hinweis( 'ffwb_hinweis_bremse_db' );

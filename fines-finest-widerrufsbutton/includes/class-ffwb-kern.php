@@ -236,11 +236,12 @@ class FFWB_Kern {
 		if ( 1 === (int) $zeilen ) {
 			return 1;
 		}
-		$n = (int) $wpdb->get_var( 'SELECT LAST_INSERT_ID()' ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-		if ( '' !== $wpdb->last_error ) {
+		// Geänderte Zeile: insert_id ist der Wert aus LAST_INSERT_ID( … ) derselben Abfrage.
+		$n = (int) $wpdb->insert_id;
+		if ( $n < 1 ) {
 			return self::zaehlen_ersatz( $hash, $sekunden );
 		}
-		return max( 1, $n );
+		return $n;
 	}
 
 	/**
@@ -296,15 +297,23 @@ class FFWB_Kern {
 	}
 
 	/**
-	 * Kommt die Anfrage über einen Proxy (Cloudflare, Load Balancer), ohne dass der Filter
-	 * ffwb_client_ip die echte Adresse liefert? Dann teilen sich viele Besucher*innen eine Adresse.
+	 * Läuft die Website hinter einem Proxy oder CDN? Nur die Einstellung „hinter_proxy“ oder der
+	 * Filter ffwb_hinter_proxy entscheiden. Kopfzeilen der Anfrage zählen hier nicht, die kann
+	 * jede*r mitschicken.
 	 *
 	 * @return bool
 	 */
-	public static function proxy_ohne_filter() {
-		if ( has_filter( 'ffwb_client_ip' ) ) {
-			return false;
-		}
+	public static function hinter_proxy() {
+		return (bool) apply_filters( 'ffwb_hinter_proxy', ! empty( FFWB_Settings::get( 'hinter_proxy' ) ) );
+	}
+
+	/**
+	 * Hat die aktuelle Anfrage Kopfzeilen eines Proxys (Cloudflare, Load Balancer)? Nur für einen
+	 * Hinweis im Status-Reiter, geprüft beim Aufruf des Reiters selbst. Keine Entscheidung im Formular.
+	 *
+	 * @return bool
+	 */
+	public static function proxy_kopfzeilen() {
 		foreach ( array( 'HTTP_CF_CONNECTING_IP', 'HTTP_X_FORWARDED_FOR', 'HTTP_X_REAL_IP' ) as $h ) {
 			if ( isset( $_SERVER[ $h ] ) && '' !== trim( sanitize_text_field( wp_unslash( $_SERVER[ $h ] ) ) ) ) {
 				return true;
@@ -339,16 +348,13 @@ class FFWB_Kern {
 
 	/**
 	 * Flut prüfen und zählen. Ergebnis: leer (alles gut), „sperre“ (nichts speichern) oder „hand“.
-	 * „hand“ gilt hinter einem Proxy ohne den Filter ffwb_client_ip: Dort teilen sich viele
-	 * Besucher*innen eine Adresse. Der Widerruf wird gespeichert, die Bestätigung kommt von Hand.
+	 * „hand“ gilt nur, wenn die Website laut Einstellung hinter einem Proxy läuft (hinter_proxy()):
+	 * Dort teilen sich viele Besucher*innen eine Adresse. Der Widerruf wird gespeichert, die
+	 * Bestätigung kommt von Hand. Ab dem 20-Fachen der Grenze je Verbindung gilt auch dort „sperre“.
 	 *
 	 * @return string
 	 */
 	public static function flut_stufe() {
-		$proxy = self::proxy_ohne_filter();
-		if ( $proxy ) {
-			self::hinweis_merken( 'ffwb_hinweis_proxy' );
-		}
 		if ( ! self::ip_echt() ) {
 			return '';
 		}
@@ -356,10 +362,14 @@ class FFWB_Kern {
 		$ipk = self::ip_schluessel();
 		$h   = self::zaehlen( 'flut|' . $ipk, HOUR_IN_SECONDS );
 		$t   = self::zaehlen( 'fluttag|' . $ipk, DAY_IN_SECONDS );
-		if ( $h > 3 * (int) $b['ip_stunde'] || $t > 3 * (int) $b['ip_tag'] ) {
-			return $proxy ? 'hand' : 'sperre';
+		if ( $h <= 3 * (int) $b['ip_stunde'] && $t <= 3 * (int) $b['ip_tag'] ) {
+			return '';
 		}
-		return '';
+		if ( ! self::hinter_proxy() ) {
+			return 'sperre';
+		}
+		// Harte Obergrenze auch hinter einem Proxy.
+		return ( $h > 20 * (int) $b['ip_stunde'] || $t > 20 * (int) $b['ip_tag'] ) ? 'sperre' : 'hand';
 	}
 
 	/**
@@ -524,8 +534,10 @@ class FFWB_Kern {
 		$zeit   = '';
 		$stufe  = '';
 		$spam   = ! empty( $e['spam'] );
-		$ok     = false;
-		$d      = array(
+		$ok      = false;
+		$notfall = null;
+		$roh     = '';
+		$d       = array(
 			'name'    => '',
 			'email'   => '',
 			'vertrag' => '',
@@ -612,7 +624,12 @@ class FFWB_Kern {
 			// Einzelwarnung nur für wahrscheinlich echte Fälle. Flut (Verbindung, gesamt) und Spam: höchstens eine Warnung
 			// je Verbindung bzw. gesamt pro Stunde, alle übrigen Einträge kommen in den Sammelbericht. Nichts geht still verloren.
 			$warnen = ! $ok;
-			if ( ! $ok && $spam ) {
+			if ( 0 === $nr && ! $spam ) {
+				// Nicht gespeichert: Die Angaben stehen nirgends. Immer sofort eine Mail mit allen Angaben
+				// ans Postfach, ohne Bremse und ohne Deckel für Warnungen.
+				$notfall = self::notfall( $zeit, $d, $roh, $ok );
+				$warnen  = false;
+			} elseif ( ! $ok && $spam ) {
 				self::offen_merken( $nr, $quelle, 'als Spam markiert' );
 				$warnen = false;
 			} elseif ( ! $ok && 'zeit' === $stufe ) {
@@ -650,7 +667,11 @@ class FFWB_Kern {
 				),
 				false
 			);
-			self::warnung( FFWB_Texte::fehler_warnung( $nr, $quelle, $zeit, $t->getMessage() ), $nr, $quelle );
+			if ( 0 === $nr && ! $spam && null === $notfall ) {
+				$notfall = self::notfall( $zeit, $d, $roh, $ok );
+			} else {
+				self::warnung( FFWB_Texte::fehler_warnung( $nr, $quelle, $zeit, $t->getMessage() ), $nr, $quelle );
+			}
 		}
 
 		return array(
@@ -659,7 +680,30 @@ class FFWB_Kern {
 			'spam'     => $spam,
 			'zeit'     => $zeit,
 			'daten'    => $d,
+			'notfall'  => $notfall,
 		);
+	}
+
+	/**
+	 * Notfall-Mail ans Postfach, wenn ein Widerruf nicht gespeichert werden konnte.
+	 *
+	 * @param string $zeit     Eingangszeit.
+	 * @param array  $d        Daten.
+	 * @param string $roh      Eingegebene Adresse.
+	 * @param bool   $gesendet Ging die Eingangsbestätigung raus.
+	 * @return bool Ob die Mail rausging.
+	 */
+	protected static function notfall( $zeit, $d, $roh, $gesendet ) {
+		try {
+			$w  = FFWB_Texte::notfall_warnung( '' !== $zeit ? $zeit : gmdate( 'd.m.Y H:i' ) . ' UTC', $d, self::clean( $roh, 190 ), $gesendet );
+			$ok = (bool) wp_mail( self::warn_an(), $w['betreff'], $w['text'], array( 'Content-Type: text/plain; charset=UTF-8' ) );
+		} catch ( \Throwable $t ) {
+			$ok = false;
+		}
+		if ( ! $ok ) {
+			self::log( 'Notfall-Mail für einen nicht gespeicherten Widerruf ging nicht raus.' );
+		}
+		return $ok;
 	}
 
 	/**
