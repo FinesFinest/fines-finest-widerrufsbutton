@@ -789,6 +789,71 @@ try {
 	$res = FFWB_Formular::rest( $req );
 	remove_filter( 'pre_wp_mail', $mail_kaputt, 99 );
 	FFWB_Test::pruef( 400 === $res->get_status() && empty( $res->get_data()['ok'] ) && ! isset( $res->get_data()['danke'] ), 'F2: REST meldet den Fehler statt Danke' );
+
+	// Runde 4, N6: Notfall-Mail gescheitert: Status-Hinweis „Speichern fehlgeschlagen am …“.
+	$st = FFWB_Status::pruefungen();
+	FFWB_Test::pruef( isset( $st['speichern'] ) && false === $st['speichern']['ok'] && ( false !== strpos( FFWB_Admin::status_text( $st['speichern'] ), 'Saving failed on' ) || false !== strpos( FFWB_Admin::status_text( $st['speichern'] ), 'Speichern fehlgeschlagen am' ) ), 'N6: Status meldet „Speichern fehlgeschlagen am …“', isset( $st['speichern'] ) ? FFWB_Admin::status_text( $st['speichern'] ) : 'fehlt' );
+	delete_option( 'ffwb_hinweis_speichern' );
+	// N6: Notfall-Mail gescheitert, Bestätigung aber raus: Danke bleibt, Hinweis im Status.
+	FFWB_Test::bremse_leeren();
+	FFWB_Test::$mails = array();
+	$nur_notfall_kaputt = function ( $pre, $atts ) {
+		return false !== strpos( (string) $atts['subject'], 'nicht gespeichert' ) ? false : $pre;
+	};
+	add_filter( 'pre_wp_mail', $nur_notfall_kaputt, 99, 2 );
+	$r = FFWB_Test::eingang( 'nurbestaetigung@beispiel-kundin.example', '203.0.113.164' );
+	remove_filter( 'pre_wp_mail', $nur_notfall_kaputt, 99 );
+	FFWB_Test::pruef( $r['ok'] && $r['gesendet'] && isset( FFWB_Status::pruefungen()['speichern'] ), 'N6: Bestätigung raus, Notfall-Mail gescheitert: Danke und Status-Hinweis' );
+	delete_option( 'ffwb_hinweis_speichern' );
+
+	// N1: Notfall-Mail mit den ungekürzten Werten wie in der Tabelle (bis 255 Zeichen), nur ans eigene Postfach.
+	FFWB_Test::bremse_leeren();
+	FFWB_Test::$mails = array();
+	$lang = 'Vertrag ' . str_repeat( 'Lang', 70 );
+	$r    = FFWB_Test::eingang( 'langer-vertrag@beispiel-kundin.example', '203.0.113.165', array( 'ffwb_vertrag' => $lang ) );
+	$notfall = array_values( array_filter( FFWB_Test::$mails, function ( $m ) { return false !== strpos( $m['subject'], 'nicht gespeichert' ); } ) );
+	FFWB_Test::pruef( 1 === count( $notfall ) && false !== strpos( $notfall[0]['message'], mb_substr( $lang, 0, 255 ) ) && false === strpos( $notfall[0]['message'], mb_substr( $lang, 0, 256 ) ), 'N1: Notfall-Mail enthält den Vertrag mit 255 Zeichen' );
+	FFWB_Test::pruef( 1 === count( $notfall ) && 'kontakt@test-widerruf.example' === $notfall[0]['to'], 'N1: Notfall-Mail nur ans eigene Postfach' );
+
+	// N2: Spam und nicht gespeichert: Notfall-Mail mit Hinweis statt stillem Erfolg.
+	FFWB_Test::bremse_leeren();
+	FFWB_Test::$mails = array();
+	$r = FFWB_Test::eingang( 'spam-nichtgespeichert@beispiel-kundin.example', '203.0.113.166', array( 'ffwb_zusatz' => 'https://spam.example' ) );
+	$notfall = array_values( array_filter( FFWB_Test::$mails, function ( $m ) { return false !== strpos( $m['subject'], 'nicht gespeichert' ); } ) );
+	FFWB_Test::pruef( $r['ok'] && 1 === count( $notfall ) && false !== strpos( $notfall[0]['message'], 'als Spam markiert (Fallenfeld gefüllt)' ) && false !== strpos( $notfall[0]['message'], 'spam-nichtgespeichert@beispiel-kundin.example' ), 'N2: Spam ohne Speichern: Notfall-Mail mit Spam-Hinweis' );
+	FFWB_Test::pruef( 0 === count( FFWB_Test::bestaetigungen() ), 'N2: Spam bekommt keine Eingangsbestätigung' );
+	add_filter( 'pre_wp_mail', $mail_kaputt, 99 );
+	$r = FFWB_Test::eingang( 'spam-garnichts@beispiel-kundin.example', '203.0.113.167', array( 'ffwb_zusatz' => 'https://spam.example' ) );
+	remove_filter( 'pre_wp_mail', $mail_kaputt, 99 );
+	FFWB_Test::pruef( ! $r['ok'], 'N2: Spam ohne Speichern und ohne Notfall-Mail: Fehler statt stillem Erfolg' );
+	delete_option( 'ffwb_hinweis_speichern' );
+
+	// M1: höchstens 30 Notfall-Mails pro Stunde. Darüber keine Mail, Besucher*in bekommt die Fehlermeldung.
+	FFWB_Test::bremse_leeren();
+	for ( $i = 0; $i < FFWB_Kern::NOTFALL_STUNDE; $i++ ) {
+		FFWB_Kern::zaehlen( 'notfall|stunde', HOUR_IN_SECONDS );
+	}
+	FFWB_Test::$mails = array();
+	$r = FFWB_Test::eingang( 'deckel@beispiel-kundin.example', '203.0.113.168' );
+	$notfall = array_values( array_filter( FFWB_Test::$mails, function ( $m ) { return false !== strpos( $m['subject'], 'nicht gespeichert' ); } ) );
+	FFWB_Test::pruef( 0 === count( $notfall ), 'M1: über 30 pro Stunde keine Notfall-Mail' );
+	FFWB_Test::gleich( FFWB_Kern::NOTFALL_STUNDE, 30, 'M1: Deckel liegt bei 30 pro Stunde' );
+	FFWB_Test::pruef( $r['ok'] && $r['gesendet'], 'M1: Deckel voll, Bestätigung aber raus: Danke bleibt' );
+	FFWB_Test::pruef( isset( FFWB_Status::pruefungen()['speichern'] ), 'M1: Deckel voll: Status-Hinweis gesetzt' );
+	// Ohne Bestätigung (Spam-Falle greift nicht, aber zu schnell abgeschickt) und Deckel voll: Fehlermeldung.
+	$ts = (string) FFWB_Kern::now();
+	$r  = FFWB_Test::eingang( 'deckel-schnell@beispiel-kundin.example', '203.0.113.169', array( 'ffwb_ts' => $ts, 'ffwb_tsig' => FFWB_Formular::signatur( 'ts|' . $ts ) ) );
+	FFWB_Test::pruef( ! $r['ok'] && array() === $r['fehler'], 'M1: Deckel voll und keine Bestätigung: Besucher*in bekommt die Fehlermeldung' );
+	delete_option( 'ffwb_hinweis_speichern' );
+	FFWB_Test::bremse_leeren();
+
+	// N4: Cache-Hinweis nur, wenn der Eintrag gespeichert ist.
+	delete_option( 'ffwb_hinweis_cache' );
+	delete_option( 'ffwb_hinweis_cache_nr' );
+	$alt = (string) ( FFWB_Kern::now() - 2 * DAY_IN_SECONDS );
+	FFWB_Test::eingang( 'cache-nichtgespeichert@beispiel-kundin.example', '203.0.113.170', array( 'ffwb_ts' => $alt, 'ffwb_tsig' => FFWB_Formular::signatur( 'ts|' . $alt ) ) );
+	FFWB_Test::pruef( ! isset( FFWB_Status::pruefungen()['cache'] ), 'N4: nicht gespeichert: kein Cache-Hinweis' );
+	delete_option( 'ffwb_hinweis_speichern' );
 	$wpdb->suppress_errors( $alt_unter );
 	remove_filter( 'query', $kein_insert );
 	FFWB_Test::pruef( false !== strpos( FFWB_Texte::t( 'f_server' ), 'noch nicht angekommen' ), 'F2: Fehlermeldung sagt „noch nicht angekommen“ und nennt das Postfach' );
@@ -799,13 +864,72 @@ try {
 	delete_option( 'ffwb_hinweis_cache' );
 	FFWB_Test::pruef( ! isset( FFWB_Status::pruefungen()['cache'] ), 'H1: ohne Anlass kein Cache-Hinweis' );
 	$alt = (string) ( FFWB_Kern::now() - 2 * DAY_IN_SECONDS );
-	FFWB_Test::eingang( 'cachehinweis@beispiel-kundin.example', '203.0.113.162', array( 'ffwb_ts' => $alt, 'ffwb_tsig' => FFWB_Formular::signatur( 'ts|' . $alt ) ) );
+	$r  = FFWB_Test::eingang( 'cachehinweis@beispiel-kundin.example', '203.0.113.162', array( 'ffwb_ts' => $alt, 'ffwb_tsig' => FFWB_Formular::signatur( 'ts|' . $alt ) ) );
 	$st = FFWB_Status::pruefungen();
 	FFWB_Test::pruef( isset( $st['cache'] ) && false !== strpos( FFWB_Admin::status_text( $st['cache'] ), '24' ), 'H1: Status erklärt den zu langen Seitencache' );
+	FFWB_Test::pruef( isset( $st['cache'] ) && (int) $r['id'] > 0 && false !== strpos( FFWB_Admin::status_text( $st['cache'] ), '#' . (int) $r['id'] ), 'N4: Cache-Hinweis nennt die Eintragsnummer', isset( $st['cache'] ) ? FFWB_Admin::status_text( $st['cache'] ) : 'fehlt' );
 	delete_option( 'ffwb_hinweis_cache' );
+	delete_option( 'ffwb_hinweis_cache_nr' );
 	$ts = (string) FFWB_Kern::now();
 	FFWB_Test::eingang( 'schnell-h1@beispiel-kundin.example', '203.0.113.163', array( 'ffwb_ts' => $ts, 'ffwb_tsig' => FFWB_Formular::signatur( 'ts|' . $ts ) ) );
 	FFWB_Test::pruef( ! isset( FFWB_Status::pruefungen()['cache'] ), 'H1: zu schnell abgeschickt setzt keinen Cache-Hinweis' );
+
+	// Runde 4, M1: Ersatzzähler liest zurück. Lässt sich auch der Transient nicht speichern, keine automatische Bestätigung.
+	FFWB_Test::bremse_leeren();
+	FFWB_Kern::zaehler_fehler( true );
+	$ersatz = new ReflectionMethod( 'FFWB_Kern', 'zaehlen_ersatz' );
+	$ersatz->setAccessible( true );
+	$ersatz->invoke( null, 'testrueck', 60 );
+	FFWB_Test::gleich( FFWB_Kern::zaehler_fehler(), false, 'M1: Transient gespeichert: kein Zählerfehler' );
+	delete_transient( 'ffwb_rlt_testrueck' );
+	$kein_transient = function () {
+		return 'nicht-lesbar';
+	};
+	add_filter( 'pre_transient_ffwb_rlt_testrueck', $kein_transient );
+	$ersatz->invoke( null, 'testrueck', 60 );
+	remove_filter( 'pre_transient_ffwb_rlt_testrueck', $kein_transient );
+	delete_transient( 'ffwb_rlt_testrueck' );
+	FFWB_Test::gleich( FFWB_Kern::zaehler_fehler(), true, 'M1: Transient nicht zurückzulesen: Zählerfehler gemerkt' );
+	FFWB_Test::$mails = array();
+	$erg = FFWB_Kern::verarbeiten(
+		array(
+			'quelle'   => 'eigen',
+			'nr'       => 999999,
+			'vorname'  => 'Erika',
+			'nachname' => 'Mustermann',
+			'email'    => 'zaehlerfehler@beispiel-kundin.example',
+			'vertrag'  => 'Kurs Frühling',
+			'datum'    => '',
+		)
+	);
+	FFWB_Test::pruef( ! $erg['gesendet'] && 'zaehler' === $erg['gebremst'] && 0 === count( FFWB_Test::bestaetigungen() ), 'M1: Zählerfehler: keine automatische Eingangsbestätigung' );
+	FFWB_Kern::zaehler_fehler( true );
+	$offen = get_option( 'ffwb_offen', array() );
+	FFWB_Test::pruef( is_array( $offen ) && false !== strpos( serialize( $offen ), 'nicht zählen' ), 'M1: Eintrag kommt mit Grund in den Sammelbericht' );
+	delete_option( 'ffwb_hinweis_bremse_db' );
+
+	// N5: Notfall-Mail nimmt die Rohwerte aus dem Eingang, auch wenn die aufbereiteten Daten fehlen.
+	FFWB_Test::bremse_leeren();
+	FFWB_Test::$mails = array();
+	$nf = new ReflectionMethod( 'FFWB_Kern', 'notfall' );
+	$nf->setAccessible( true );
+	$ok = $nf->invoke(
+		null,
+		'',
+		array(),
+		'',
+		false,
+		array(
+			'vorname'  => "Roh\x07wert",
+			'nachname' => 'Nachname-Roh',
+			'email'    => 'roh@beispiel-kundin.example',
+			'vertrag'  => 'Vertrag-Roh',
+			'datum'    => '02.03.2026',
+		)
+	);
+	$m = isset( FFWB_Test::$mails[0] ) ? FFWB_Test::$mails[0]['message'] : '';
+	FFWB_Test::pruef( $ok && false !== strpos( $m, 'Rohwert' ) && false !== strpos( $m, 'Nachname-Roh' ) && false !== strpos( $m, 'roh@beispiel-kundin.example' ) && false !== strpos( $m, 'Vertrag-Roh' ) && false === strpos( $m, "\x07" ), 'N5: Rohwerte ohne Steuerzeichen in der Notfall-Mail' );
+	FFWB_Test::bremse_leeren();
 	// S4: Sammelbericht nennt, dass mehr als 500 offen sind.
 	update_option( 'ffwb_offen_mehr', 42, false );
 	FFWB_Test::pruef( false !== strpos( FFWB_Texte::sammelbericht( array( 'Zeile' ), false, true, 42 )['text'], '42 weitere' ), 'S4: Sammelbericht nennt die Zahl über 500' );

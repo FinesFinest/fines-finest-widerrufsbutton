@@ -235,6 +235,15 @@ class FFWB_Status {
 				'ok'   => false,
 				'code' => 'cache_alt',
 				'zeit' => $cache,
+				'nr'   => (int) get_option( 'ffwb_hinweis_cache_nr', 0 ),
+			);
+		}
+		$speichern = FFWB_Kern::hinweis( 'ffwb_hinweis_speichern' );
+		if ( $speichern ) {
+			$out['speichern'] = array(
+				'ok'   => false,
+				'code' => 'speichern',
+				'zeit' => $speichern,
 			);
 		}
 		$db = FFWB_Kern::hinweis( 'ffwb_hinweis_bremse_db' );

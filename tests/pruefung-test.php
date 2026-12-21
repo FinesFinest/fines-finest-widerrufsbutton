@@ -513,6 +513,18 @@ try {
 	FFWB_PT::gleich( FFWB_Pruefung::enthaelt_passwort( '<p>Geheim<b>Wort1</b></p>' ), true, 'F5: Wert roh erkannt' );
 	FFWB_PT::gleich( FFWB_Pruefung::enthaelt_passwort( 'Super<i></i>Geheim99' ), true, 'F5: bereinigter Text erkannt' );
 	FFWB_PT::gleich( FFWB_Pruefung::enthaelt_passwort( 'Ganz normaler Text ohne Zugangsdaten' ), false, 'F5: normaler Text bleibt erlaubt' );
+	// Runde 4, N3: Passwortfelder einer bekannten Prüfstelle ab 4 Zeichen, Teile von Adressen einzeln ab 8.
+	$zg['testkanzlei'] = array(
+		'token'    => 'Pw7x',
+		'endpunkt' => 'https://adr-nutzer9:AdrPass2024@kanzlei.example/api?key=AbfrageWert55&k=kurz',
+	);
+	update_option( 'ffwb_pruefung_zugang', $zg, false );
+	FFWB_PT::gleich( FFWB_Pruefung::enthaelt_passwort( 'Text mit Pw7x darin' ), true, 'N3: Passwortfeld ab 4 Zeichen erkannt' );
+	FFWB_PT::gleich( FFWB_Pruefung::enthaelt_passwort( 'Text mit abc1234 darin' ), false, 'N3: Textfeld unter 8 Zeichen zählt weiter nicht' );
+	FFWB_PT::gleich( FFWB_Pruefung::enthaelt_passwort( 'Text mit AdrPass2024 darin' ), true, 'N3: Passwort aus nutzer:passwort@ erkannt' );
+	FFWB_PT::gleich( FFWB_Pruefung::enthaelt_passwort( 'Text mit adr-nutzer9 darin' ), true, 'N3: Nutzer aus nutzer:passwort@ erkannt' );
+	FFWB_PT::gleich( FFWB_Pruefung::enthaelt_passwort( 'Text mit AbfrageWert55 darin' ), true, 'N3: Wert aus der Abfrage erkannt' );
+	FFWB_PT::gleich( FFWB_Pruefung::enthaelt_passwort( 'Text mit kurz und kanzlei.example/api darin' ), false, 'N3: kurze Abfragewerte und die Adresse selbst zählen nicht' );
 	update_option( 'ffwb_pruefung_zugang', $zg_alt, false );
 
 	FFWB_Pruefung::einreichen( 'testkanzlei' );

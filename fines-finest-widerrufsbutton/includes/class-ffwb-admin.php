@@ -1223,6 +1223,9 @@ class FFWB_Admin {
 		if ( 'zeit' === $z['gebremst'] ) {
 			return __( 'not sent (sent unusually fast or without a valid time stamp), please confirm by hand', 'fines-finest-widerrufsbutton' );
 		}
+		if ( 'zaehler' === $z['gebremst'] ) {
+			return __( 'not sent (the protection against misuse could not count), please confirm by hand', 'fines-finest-widerrufsbutton' );
+		}
 		if ( '' !== $z['gebremst'] ) {
 			return __( 'not sent (limit reached), please confirm by hand', 'fines-finest-widerrufsbutton' );
 		}
@@ -1332,7 +1335,7 @@ class FFWB_Admin {
 	public static function status_box( $kurz ) {
 		$p = FFWB_Status::pruefungen();
 		echo '<div class="ffwb-karte ffwb-status"><h2>' . esc_html__( 'Status', 'fines-finest-widerrufsbutton' ) . '</h2><ul class="ffwb-status-liste">';
-		$keys = $kurz ? array( 'seite', 'formular', 'smtp', 'fuss' ) : array( 'einstellungen', 'seite', 'formular', 'smtp', 'fuss', 'last', 'offen', 'test', 'proxy', 'cache', 'bremse_db' );
+		$keys = $kurz ? array( 'seite', 'formular', 'smtp', 'fuss' ) : array( 'einstellungen', 'seite', 'formular', 'smtp', 'fuss', 'last', 'offen', 'test', 'proxy', 'speichern', 'cache', 'bremse_db' );
 		foreach ( $keys as $k ) {
 			if ( ! isset( $p[ $k ] ) ) {
 				continue;
@@ -1443,8 +1446,11 @@ class FFWB_Admin {
 			case 'proxy':
 				return esc_html__( 'Please check: your website may run behind a proxy or CDN, for example Cloudflare. Then many visitors share one address. The plugin cannot tell them apart. If this is the case, ask your online marketer to set up the filter ffwb_client_ip, or switch on "Website runs behind a proxy or CDN" under Settings, For your online marketer.', 'fines-finest-widerrufsbutton' );
 			case 'cache_alt':
+				/* translators: 1: date and time, 2: entry number */
+				return esc_html( sprintf( __( 'On %1$s a withdrawal (entry #%2$d) came from a page that was older than 24 hours. It was saved, but the confirmation was not sent automatically. Please confirm it by hand. Your website probably keeps pages in its cache for too long. Ask your online marketer to exclude the page "Vertrag widerrufen" from the cache.', 'fines-finest-widerrufsbutton' ), wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), (int) $z['zeit'] ), isset( $z['nr'] ) ? (int) $z['nr'] : 0 ) );
+			case 'speichern':
 				/* translators: %s: date and time */
-				return esc_html( sprintf( __( 'On %s a withdrawal came from a page that was older than 24 hours. It was saved, but the confirmation was not sent automatically. Please confirm it by hand. Your website probably keeps pages in its cache for too long. Ask your online marketer to exclude the page "Vertrag widerrufen" from the cache.', 'fines-finest-widerrufsbutton' ), wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), (int) $z['zeit'] ) ) );
+				return esc_html( sprintf( __( 'Saving failed on %s: a withdrawal could not be saved, and the email with all details to your mailbox did not go out either. Please check your mailbox and the confirmations sent on that day. Ask your hosting company or your online marketer to check the database and the email sending.', 'fines-finest-widerrufsbutton' ), wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), (int) $z['zeit'] ) ) );
 			case 'bremse_db':
 				/* translators: %s: date and time */
 				return esc_html( sprintf( __( 'On %s the brake against too many withdrawals could not write to the database. It counted in another way instead. If this happens more often, ask your hosting company or your online marketer to check the database.', 'fines-finest-widerrufsbutton' ), wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), (int) $z['zeit'] ) ) );
@@ -1477,6 +1483,8 @@ class FFWB_Admin {
 			$g = __( 'marked as spam', 'fines-finest-widerrufsbutton' );
 		} elseif ( isset( $l['gebremst'] ) && 'zeit' === $l['gebremst'] ) {
 			$g = __( 'sent unusually fast or without a valid time stamp', 'fines-finest-widerrufsbutton' );
+		} elseif ( isset( $l['gebremst'] ) && 'zaehler' === $l['gebremst'] ) {
+			$g = __( 'the protection against misuse could not count', 'fines-finest-widerrufsbutton' );
 		} elseif ( ! empty( $l['gebremst'] ) ) {
 			$g = __( 'limit against misuse reached', 'fines-finest-widerrufsbutton' );
 		} else {

@@ -522,13 +522,44 @@ class FFWB_Texte {
 	 * @param array  $d         Daten (name, email, vertrag, datum, zeit).
 	 * @param string $email_roh Eingegebene Adresse (falls sie ungültig war).
 	 * @param bool   $gesendet  Ging die Eingangsbestätigung raus.
+	 * @param array  $werte     Angaben wie eingegeben, je bis 255 Zeichen (vorname, nachname, email, vertrag, datum).
+	 * @param bool   $spam      Als Spam markiert (Fallenfeld gefüllt).
 	 * @return array betreff, text.
 	 */
-	public static function notfall_warnung( $zeit, $d, $email_roh, $gesendet ) {
+	public static function notfall_warnung( $zeit, $d, $email_roh, $gesendet, $werte = array(), $spam = false ) {
 		$c  = FFWB_Settings::all();
+		$d  = array_merge(
+			array(
+				'name'    => '',
+				'email'   => '',
+				'vertrag' => '',
+				'datum'   => '',
+				'zeit'    => $zeit,
+			),
+			is_array( $d ) ? $d : array()
+		);
 		$t  = 'Über „Vertrag widerrufen“ ist ein Widerruf eingegangen (' . $zeit . '). Die Website konnte ihn aber nicht speichern. Diese E-Mail ist darum der einzige Nachweis. Bitte heb sie auf.' . "\n\n";
+		if ( $spam ) {
+			$t .= 'Hinweis: Der Eingang ist als Spam markiert (Fallenfeld gefüllt). Bitte prüf, ob eine echte Person dahintersteht.' . "\n\n";
+		}
 		$t .= 'Name: ' . $d['name'] . "\nE-Mail-Adresse: " . ( '' !== $d['email'] ? $d['email'] : $email_roh ) . "\nVertrag: " . $d['vertrag'] . "\n" . $c['datum_label'] . ': ' . ( '' !== $d['datum'] ? $d['datum'] : 'keine Angabe' ) . "\nEingegangen am: " . $zeit . "\n\n";
-		if ( $gesendet ) {
+		if ( is_array( $werte ) && '' !== implode( '', $werte ) ) {
+			$t .= 'Angaben wie eingegeben (ungekürzt bis 255 Zeichen):' . "\n";
+			$namen = array(
+				'vorname'  => 'Vorname',
+				'nachname' => 'Nachname',
+				'email'    => 'E-Mail-Adresse',
+				'vertrag'  => 'Vertrag',
+				'datum'    => $c['datum_label'],
+			);
+			foreach ( $namen as $k => $n ) {
+				$t .= $n . ': ' . ( isset( $werte[ $k ] ) ? (string) $werte[ $k ] : '' ) . "\n";
+			}
+			$t .= "\n";
+		}
+		if ( $spam ) {
+			$t .= 'Die automatische Eingangsbestätigung geht bei Spam nicht raus. Ist es eine echte Person, bestätig ihr den Eingang bitte noch heute von Hand.' . "\n";
+		} elseif ( $gesendet ) {
 			$t .= 'Die automatische Eingangsbestätigung ist rausgegangen.' . "\n";
 		} else {
 			$t .= 'Die automatische Eingangsbestätigung ist nicht rausgegangen. Bitte noch heute erledigen: Schick der Person den Text unten als E-Mail an die angegebene Adresse. Das Gesetz verlangt die Bestätigung unverzüglich.' . "\n\n" . self::bestaetigung_text( $d );

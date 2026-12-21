@@ -739,35 +739,82 @@ class FFWB_Pruefung {
 	 * Steht ein gespeicherter Zugangswert einer Prüfstelle im Text? Für den freigegebenen Text: Der
 	 * wird nicht still geändert. Steckt ein Zugangswert darin, lehnt das Plugin das Ergebnis ab.
 	 * Geprüft werden alle gespeicherten Werte aller Prüfstellen (auch von Adaptern, die nicht mehr
-	 * aktiv sind) außer Adressen (https://…), ab 8 Zeichen. Text und Wert werden roh und bereinigt
-	 * verglichen, damit auch eine Bereinigung den Wert nicht unkenntlich durchrutschen lässt.
+	 * aktiv sind). Felder vom Typ „passwort“ einer bekannten Prüfstelle ab 4 Zeichen, alle anderen
+	 * Werte ab 8 Zeichen. Bei Adressen (https://…) zählen nicht die ganze Adresse, sondern einzeln
+	 * Nutzer und Passwort (nutzer:passwort@) und die Werte der Abfrage (?schluessel=wert), ab 8 Zeichen.
+	 * Text und Wert werden roh und bereinigt verglichen, damit auch eine Bereinigung den Wert nicht
+	 * unkenntlich durchrutschen lässt.
 	 *
 	 * @param string $t Text.
 	 * @return bool
 	 */
 	public static function enthaelt_passwort( $t ) {
-		$t     = (string) $t;
-		$texte = array_unique( array( $t, self::normalisieren( wp_kses_post( wp_check_invalid_utf8( $t, true ) ) ), wp_strip_all_tags( $t ) ) );
-		$z     = get_option( self::OPTION_ZUGANG, array() );
-		foreach ( is_array( $z ) ? $z : array() as $werte ) {
-			foreach ( is_array( $werte ) ? $werte : array() as $v ) {
-				if ( ! is_string( $v ) || preg_match( '#^https?://#i', trim( $v ) ) ) {
+		$t       = (string) $t;
+		$texte   = array_unique( array( $t, self::normalisieren( wp_kses_post( wp_check_invalid_utf8( $t, true ) ) ), wp_strip_all_tags( $t ) ) );
+		$z       = get_option( self::OPTION_ZUGANG, array() );
+		$stellen = self::stellen();
+		$pruefen = array();
+		foreach ( is_array( $z ) ? $z : array() as $sid => $werte ) {
+			$felder = isset( $stellen[ $sid ] ) ? self::felder( $stellen[ $sid ] ) : array();
+			foreach ( is_array( $werte ) ? $werte : array() as $k => $v ) {
+				if ( ! is_string( $v ) ) {
 					continue;
 				}
-				$formen = array_unique( array( $v, trim( $v ), wp_kses_post( $v ), wp_strip_all_tags( $v ), sanitize_text_field( $v ) ) );
-				foreach ( $formen as $f ) {
-					if ( strlen( $f ) < 8 ) {
-						continue;
+				if ( preg_match( '#^https?://#i', trim( $v ) ) ) {
+					foreach ( self::url_teile( trim( $v ) ) as $teil ) {
+						$pruefen[] = array( $teil, 8 );
 					}
-					foreach ( $texte as $tx ) {
-						if ( false !== strpos( $tx, $f ) ) {
-							return true;
-						}
+					continue;
+				}
+				$pw        = isset( $felder[ $k ]['typ'] ) && 'passwort' === $felder[ $k ]['typ'];
+				$pruefen[] = array( $v, $pw ? 4 : 8 );
+			}
+		}
+		foreach ( $pruefen as $p ) {
+			list( $v, $min ) = $p;
+			$formen          = array_unique( array( $v, trim( $v ), wp_kses_post( $v ), wp_strip_all_tags( $v ), sanitize_text_field( $v ) ) );
+			foreach ( $formen as $f ) {
+				if ( strlen( $f ) < $min ) {
+					continue;
+				}
+				foreach ( $texte as $tx ) {
+					if ( false !== strpos( $tx, $f ) ) {
+						return true;
 					}
 				}
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * Geheime Teile einer Adresse: Nutzer, Passwort und die Werte der Abfrage, roh und dekodiert.
+	 *
+	 * @param string $url Adresse.
+	 * @return string[]
+	 */
+	protected static function url_teile( $url ) {
+		$teile = wp_parse_url( $url );
+		if ( ! is_array( $teile ) ) {
+			return array();
+		}
+		$out = array();
+		foreach ( array( 'user', 'pass' ) as $k ) {
+			if ( isset( $teile[ $k ] ) && '' !== $teile[ $k ] ) {
+				$out[] = $teile[ $k ];
+				$out[] = rawurldecode( $teile[ $k ] );
+			}
+		}
+		if ( isset( $teile['query'] ) && '' !== $teile['query'] ) {
+			foreach ( explode( '&', $teile['query'] ) as $paar ) {
+				$stuecke = explode( '=', $paar, 2 );
+				if ( isset( $stuecke[1] ) && '' !== $stuecke[1] ) {
+					$out[] = $stuecke[1];
+					$out[] = urldecode( $stuecke[1] );
+				}
+			}
+		}
+		return array_values( array_unique( $out ) );
 	}
 
 	/* ------------------------------------------------------------------ Zustimmung */

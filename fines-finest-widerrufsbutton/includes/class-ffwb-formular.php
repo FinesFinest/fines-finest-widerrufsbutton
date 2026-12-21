@@ -388,11 +388,7 @@ class FFWB_Formular {
 			}
 		}
 		$grund = self::zeit_grund( $q );
-		if ( 'alt' === $grund && ! $spam ) {
-			// Seite älter als 24 Stunden: Der Seitencache hält sie zu lange. Hinweis im Status.
-			FFWB_Kern::hinweis_merken( 'ffwb_hinweis_cache' );
-		}
-		$id = FFWB_Eintraege::anlegen(
+		$id    = FFWB_Eintraege::anlegen(
 			array_merge(
 				$w,
 				array(
@@ -401,7 +397,12 @@ class FFWB_Formular {
 				)
 			)
 		);
-		$erg  = FFWB_Kern::verarbeiten(
+		if ( 'alt' === $grund && ! $spam && $id > 0 ) {
+			// Seite älter als 24 Stunden: Der Seitencache hält sie zu lange. Hinweis im Status, mit
+			// der Eintragsnummer. Nur wenn der Eintrag gespeichert ist, sonst gilt der Notfallweg.
+			FFWB_Kern::hinweis_merken( 'ffwb_hinweis_cache', $id );
+		}
+		$erg = FFWB_Kern::verarbeiten(
 			array(
 				'quelle'   => 'eigen',
 				'nr'       => $id,
@@ -415,8 +416,9 @@ class FFWB_Formular {
 			)
 		);
 		// Nicht gespeichert und auch die Notfall-Mail mit allen Angaben ging nicht raus: Dann ist der
-		// Widerruf nirgends angekommen. Besucher*in bekommt die Fehlermeldung mit dem Postfach.
-		if ( ! $id && ! $spam && false === $erg['notfall'] && ! $erg['gesendet'] ) {
+		// Widerruf nirgends angekommen (auch bei Spam und wenn der Deckel für Notfall-Mails voll ist).
+		// Besucher*in bekommt die Fehlermeldung mit dem Postfach.
+		if ( ! $id && true !== $erg['notfall'] && ! $erg['gesendet'] ) {
 			return $nein;
 		}
 		FFWB_Eintraege::ergebnis( $id, $erg['gesendet'], $erg['gebremst'] );

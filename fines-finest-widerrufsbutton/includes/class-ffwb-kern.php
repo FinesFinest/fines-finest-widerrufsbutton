@@ -19,6 +19,18 @@ if ( ! defined( 'ABSPATH' ) ) {
 class FFWB_Kern {
 
 	/**
+	 * Höchstens so viele Notfall-Mails (Widerruf nicht gespeichert) pro Stunde.
+	 */
+	const NOTFALL_STUNDE = 30;
+
+	/**
+	 * Merker: Ein Zähler der Bremse ließ sich in dieser Anfrage gar nicht speichern.
+	 *
+	 * @var bool
+	 */
+	protected static $zaehler_fehler = false;
+
+	/**
 	 * Jetzt als Zeitstempel. Tests verschieben die Zeit über den Filter ffwb_now.
 	 *
 	 * @return int
@@ -265,19 +277,43 @@ class FFWB_Kern {
 			);
 		}
 		set_transient( $k, $v, max( 1, (int) $v['bis'] - $jetzt ) );
+		// Zurücklesen: Ließ sich auch der Transient nicht speichern, zählt die Bremse nicht mehr
+		// verlässlich. Dann geht keine automatische Eingangsbestätigung raus (siehe verarbeiten()).
+		$zurueck = get_transient( $k );
+		if ( ! is_array( $zurueck ) || ! isset( $zurueck['n'] ) || (int) $zurueck['n'] !== (int) $v['n'] ) {
+			self::$zaehler_fehler = true;
+		}
 		self::hinweis_merken( 'ffwb_hinweis_bremse_db' );
 		return (int) $v['n'];
+	}
+
+	/**
+	 * Ließ sich in dieser Anfrage ein Zähler der Bremse gar nicht speichern?
+	 *
+	 * @param bool $zuruecksetzen Merker danach löschen (vor einem neuen Eingang).
+	 * @return bool
+	 */
+	public static function zaehler_fehler( $zuruecksetzen = false ) {
+		$f = self::$zaehler_fehler;
+		if ( $zuruecksetzen ) {
+			self::$zaehler_fehler = false;
+		}
+		return $f;
 	}
 
 	/**
 	 * Hinweis für den Status-Reiter merken (Zeitpunkt). Schreibt höchstens einmal pro Stunde.
 	 *
 	 * @param string $name Name der Option.
+	 * @param int    $nr   Eintragsnummer für den Hinweistext (Option „$name_nr“), 0 = keine.
 	 */
-	public static function hinweis_merken( $name ) {
+	public static function hinweis_merken( $name, $nr = 0 ) {
 		$alt = (int) get_option( $name, 0 );
 		if ( self::now() - $alt > HOUR_IN_SECONDS ) {
 			update_option( $name, self::now(), false );
+			if ( (int) $nr > 0 ) {
+				update_option( $name . '_nr', (int) $nr, false );
+			}
 		}
 	}
 
@@ -291,6 +327,7 @@ class FFWB_Kern {
 		$t = (int) get_option( $name, 0 );
 		if ( $t && self::now() - $t > 30 * DAY_IN_SECONDS ) {
 			delete_option( $name );
+			delete_option( $name . '_nr' );
 			return 0;
 		}
 		return $t;
@@ -526,7 +563,8 @@ class FFWB_Kern {
 	 *
 	 * @param array $e quelle (eigen|fluent), nr (Eintragsnummer), vorname, nachname, email (roh),
 	 *                 vertrag (roh), datum (roh), spam (bool), pruefen (bool: Bestätigung von Hand).
-	 * @return array gesendet (bool), gebremst (Stufe), spam (bool), zeit, daten.
+	 * @return array gesendet (bool), gebremst (Stufe), spam (bool), zeit, daten, notfall (null bei
+	 *               gespeichertem Eintrag, sonst ob die Notfall-Mail rausging).
 	 */
 	public static function verarbeiten( $e ) {
 		$quelle = isset( $e['quelle'] ) && 'fluent' === $e['quelle'] ? 'fluent' : 'eigen';
@@ -577,6 +615,11 @@ class FFWB_Kern {
 			if ( '' === $stufe && ! $spam && ! empty( $e['pruefen'] ) ) {
 				$stufe = 'zeit';
 			}
+			// Die Bremse konnte gar nicht zählen (Datenbank und Transient fehlgeschlagen): keine
+			// automatische Bestätigung, sie kommt von Hand.
+			if ( '' === $stufe && ! $spam && self::zaehler_fehler() ) {
+				$stufe = 'zaehler';
+			}
 			$zu_viel = ( '' !== $stufe );
 			$pf      = (string) FFWB_Settings::get( 'postfach' );
 			$kopien  = $pf ? array( $pf ) : array();
@@ -624,16 +667,19 @@ class FFWB_Kern {
 			// Einzelwarnung nur für wahrscheinlich echte Fälle. Flut (Verbindung, gesamt) und Spam: höchstens eine Warnung
 			// je Verbindung bzw. gesamt pro Stunde, alle übrigen Einträge kommen in den Sammelbericht. Nichts geht still verloren.
 			$warnen = ! $ok;
-			if ( 0 === $nr && ! $spam ) {
-				// Nicht gespeichert: Die Angaben stehen nirgends. Immer sofort eine Mail mit allen Angaben
-				// ans Postfach, ohne Bremse und ohne Deckel für Warnungen.
-				$notfall = self::notfall( $zeit, $d, $roh, $ok );
+			if ( 0 === $nr ) {
+				// Nicht gespeichert: Die Angaben stehen nirgends. Sofort eine Mail mit allen Angaben ans
+				// Postfach, unabhängig vom Deckel für Warnungen. Eigener Deckel: NOTFALL_STUNDE pro Stunde.
+				$notfall = self::notfall( $zeit, $d, $roh, $ok, $e );
 				$warnen  = false;
 			} elseif ( ! $ok && $spam ) {
 				self::offen_merken( $nr, $quelle, 'als Spam markiert' );
 				$warnen = false;
 			} elseif ( ! $ok && 'zeit' === $stufe ) {
 				self::offen_merken( $nr, $quelle, 'ungewöhnlich schnell oder ohne gültigen Zeitstempel abgeschickt, bitte von Hand bestätigen' );
+				$warnen = false;
+			} elseif ( ! $ok && 'zaehler' === $stufe ) {
+				self::offen_merken( $nr, $quelle, 'Schutz vor Missbrauch konnte nicht zählen (Datenbank), bitte von Hand bestätigen' );
 				$warnen = false;
 			} elseif ( ! $ok && 'ip' === $stufe && self::bremse( 'ipwarn|' . $ipk, 1, HOUR_IN_SECONDS ) ) {
 				self::offen_merken( $nr, $quelle, 'zu viele von derselben Verbindung' );
@@ -667,8 +713,8 @@ class FFWB_Kern {
 				),
 				false
 			);
-			if ( 0 === $nr && ! $spam && null === $notfall ) {
-				$notfall = self::notfall( $zeit, $d, $roh, $ok );
+			if ( 0 === $nr && null === $notfall ) {
+				$notfall = self::notfall( $zeit, $d, $roh, $ok, $e );
 			} else {
 				self::warnung( FFWB_Texte::fehler_warnung( $nr, $quelle, $zeit, $t->getMessage() ), $nr, $quelle );
 			}
@@ -691,17 +737,31 @@ class FFWB_Kern {
 	 * @param array  $d        Daten.
 	 * @param string $roh      Eingegebene Adresse.
 	 * @param bool   $gesendet Ging die Eingangsbestätigung raus.
-	 * @return bool Ob die Mail rausging.
+	 * @param array  $e        Rohwerte des Eingangs (vorname, nachname, email, vertrag, datum, spam).
+	 *                         Gehen ungekürzt bis 255 Zeichen mit, wie sie auch in der Tabelle stünden.
+	 * @return bool Ob die Mail rausging. false auch, wenn der Deckel pro Stunde voll ist.
 	 */
-	protected static function notfall( $zeit, $d, $roh, $gesendet ) {
+	protected static function notfall( $zeit, $d, $roh, $gesendet, $e = array() ) {
+		$ok = false;
 		try {
-			$w  = FFWB_Texte::notfall_warnung( '' !== $zeit ? $zeit : gmdate( 'd.m.Y H:i' ) . ' UTC', $d, self::clean( $roh, 190 ), $gesendet );
-			$ok = (bool) wp_mail( self::warn_an(), $w['betreff'], $w['text'], array( 'Content-Type: text/plain; charset=UTF-8' ) );
+			if ( self::zaehlen( 'notfall|stunde', HOUR_IN_SECONDS ) > self::NOTFALL_STUNDE ) {
+				self::log( 'Notfall-Mail gebremst: mehr als ' . self::NOTFALL_STUNDE . ' in einer Stunde.' );
+			} else {
+				$werte = array();
+				foreach ( array( 'vorname', 'nachname', 'email', 'vertrag', 'datum' ) as $k ) {
+					$v           = isset( $e[ $k ] ) && is_scalar( $e[ $k ] ) ? (string) $e[ $k ] : '';
+					$werte[ $k ] = FFWB_Eintraege::feld( preg_replace( '/[\x00-\x1F\x7F]/', '', $v ), 255 );
+				}
+				$w  = FFWB_Texte::notfall_warnung( '' !== $zeit ? $zeit : gmdate( 'd.m.Y H:i' ) . ' UTC', $d, self::clean( $roh, 190 ), $gesendet, $werte, ! empty( $e['spam'] ) );
+				$ok = (bool) wp_mail( self::warn_an(), $w['betreff'], $w['text'], array( 'Content-Type: text/plain; charset=UTF-8' ) );
+			}
 		} catch ( \Throwable $t ) {
 			$ok = false;
 		}
 		if ( ! $ok ) {
 			self::log( 'Notfall-Mail für einen nicht gespeicherten Widerruf ging nicht raus.' );
+			// Für den Status-Reiter: Speichern fehlgeschlagen, auch die Notfall-Mail fehlt.
+			self::hinweis_merken( 'ffwb_hinweis_speichern' );
 		}
 		return $ok;
 	}
