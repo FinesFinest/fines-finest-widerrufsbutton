@@ -20,8 +20,29 @@ fi
 mkdir -p dist
 ZIP="dist/$SLUG-$VERSION.zip"
 rm -f "$ZIP" "dist/$SLUG.bundle"
-git archive --format=zip --prefix="$SLUG/" -o "$ZIP" "HEAD:$SLUG"
+# Immer mit LF bauen, auch wenn Git unter Windows core.autocrlf=true hat.
+git -c core.autocrlf=false -c core.eol=lf archive --format=zip --prefix="$SLUG/" -o "$ZIP" "HEAD:$SLUG"
 git bundle create "dist/$SLUG.bundle" --all
+
+# Prüfen: keine Textdatei im ZIP mit CRLF.
+if command -v unzip > /dev/null 2>&1; then
+	CRLF=0
+	while IFS= read -r f; do
+		case "$f" in
+			*/ | *.mo | *.png | *.jpg | *.gif | *.webp | *.ico | *.woff | *.woff2) continue ;;
+		esac
+		if unzip -p "$ZIP" "$f" | grep -q $'\r'; then
+			echo "CRLF in $f" >&2
+			CRLF=1
+		fi
+	done < <(unzip -Z1 "$ZIP")
+	if [ "$CRLF" -ne 0 ]; then
+		echo "Abbruch: Im ZIP stecken Windows-Zeilenenden." >&2
+		rm -f "$ZIP"
+		exit 1
+	fi
+	echo "ZIP ohne CRLF geprüft."
+fi
 
 echo "Gebaut:"
 ls -l "$ZIP" "dist/$SLUG.bundle"

@@ -221,6 +221,23 @@ class FFWB_Status {
 			'adresse' => $test,
 		);
 
+		// Hinweise nur, wenn es in den letzten 30 Tagen einen Anlass gab.
+		$proxy = FFWB_Kern::hinweis( 'ffwb_hinweis_proxy' );
+		if ( $proxy && ! has_filter( 'ffwb_client_ip' ) ) {
+			$out['proxy'] = array(
+				'ok'   => null,
+				'code' => 'proxy',
+			);
+		}
+		$db = FFWB_Kern::hinweis( 'ffwb_hinweis_bremse_db' );
+		if ( $db ) {
+			$out['bremse_db'] = array(
+				'ok'   => false,
+				'code' => 'bremse_db',
+				'zeit' => $db,
+			);
+		}
+
 		return $out;
 	}
 }

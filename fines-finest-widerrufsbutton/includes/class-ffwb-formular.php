@@ -140,6 +140,7 @@ class FFWB_Formular {
 		$d = get_transient( 'ffwb_danke_' . $ok );
 		delete_transient( 'ffwb_danke_' . $ok );
 		self::$danke = array(
+			'gueltig'  => is_array( $d ) || ( is_string( $d ) && '' !== $d ),
 			'email'    => is_array( $d ) && isset( $d['email'] ) ? (string) $d['email'] : ( is_string( $d ) ? $d : '' ),
 			'gesendet' => is_array( $d ) ? ! empty( $d['gesendet'] ) : true,
 		);
@@ -303,9 +304,10 @@ class FFWB_Formular {
 	}
 
 	/**
-	 * Bestätigung von Hand statt automatisch? Ja, wenn die Signatur fehlt oder falsch ist oder das
-	 * Formular schneller als die Mindestzeit abgeschickt wurde. Ein Zeitstempel mit gültiger Signatur,
-	 * der älter als 24 Stunden ist, kommt von einer Seite im Cache und zählt als normal.
+	 * Bestätigung von Hand statt automatisch? Ja, wenn die Signatur fehlt oder falsch ist, wenn das
+	 * Formular schneller als die Mindestzeit abgeschickt wurde oder wenn der Zeitstempel älter als
+	 * 24 Stunden ist. Ein alter Zeitstempel kommt meist von einer Seite im Cache. Der Widerruf wird
+	 * trotzdem gespeichert, nur die Eingangsbestätigung schickst du dann selbst.
 	 *
 	 * @param array $q Rohdaten.
 	 * @return bool
@@ -316,7 +318,8 @@ class FFWB_Formular {
 		if ( ! preg_match( '/^\d{1,12}$/D', $ts ) || ! hash_equals( self::signatur( 'ts|' . $ts ), $sig ) ) {
 			return true;
 		}
-		return ( FFWB_Kern::now() - (int) $ts ) < self::mindestzeit();
+		$alter = FFWB_Kern::now() - (int) $ts;
+		return $alter < self::mindestzeit() || $alter > self::TS_MAX;
 	}
 
 	/**
@@ -345,26 +348,33 @@ class FFWB_Formular {
 			return $nein;
 		}
 		// Flut von derselben Verbindung: nichts speichern, Besucher*in soll per E-Mail widerrufen.
-		if ( FFWB_Kern::flut() ) {
+		// Hinter einem Proxy ohne Filter: speichern, Bestätigung von Hand.
+		$flut = FFWB_Kern::flut_stufe();
+		if ( 'sperre' === $flut ) {
 			$nein['flut'] = true;
 			return $nein;
 		}
-		// Doppelt abgeschickt (Doppelklick, Neu laden): dieselben Angaben 15 Minuten lang nur einmal.
-		$hash = hash( 'sha256', strtolower( implode( "\x1f", $w ) ) );
-		if ( FFWB_Kern::zaehlen( 'doppelt|' . $hash, 15 * MINUTE_IN_SECONDS ) > 1 ) {
-			$vorher = get_transient( 'ffwb_doppelt_' . substr( $hash, 0, 32 ) );
-			return array(
-				'ok'       => true,
-				'fehler'   => array(),
-				'email'    => $w['email'],
-				'id'       => is_array( $vorher ) ? (int) $vorher['id'] : 0,
-				'gesendet' => is_array( $vorher ) ? ! empty( $vorher['gesendet'] ) : true,
-				'flut'     => false,
-				'doppelt'  => true,
-			);
-		}
 		$spam = self::ist_spam( $q );
-		$id   = FFWB_Eintraege::anlegen(
+		// Doppelt abgeschickt (Doppelklick, Neu laden): dieselben Angaben 15 Minuten lang nur einmal.
+		// Spam zählt hier nicht mit, damit ein Spam-Eintrag keinen echten Widerruf sperrt.
+		// Fehlt der Vorgänger noch (zwei Anfragen fast gleichzeitig), wird trotzdem gespeichert:
+		// lieber ein doppelter Eintrag als keiner.
+		$hash = hash( 'sha256', strtolower( implode( "\x1f", $w ) ) );
+		if ( ! $spam && FFWB_Kern::zaehlen( 'doppelt|' . $hash, 15 * MINUTE_IN_SECONDS ) > 1 ) {
+			$vorher = get_transient( 'ffwb_doppelt_' . substr( $hash, 0, 32 ) );
+			if ( is_array( $vorher ) && ! empty( $vorher['id'] ) ) {
+				return array(
+					'ok'       => true,
+					'fehler'   => array(),
+					'email'    => $w['email'],
+					'id'       => (int) $vorher['id'],
+					'gesendet' => ! empty( $vorher['gesendet'] ),
+					'flut'     => false,
+					'doppelt'  => true,
+				);
+			}
+		}
+		$id = FFWB_Eintraege::anlegen(
 			array_merge(
 				$w,
 				array(
@@ -383,19 +393,19 @@ class FFWB_Formular {
 				'vertrag'  => $w['vertrag'],
 				'datum'    => $w['datum'],
 				'spam'     => $spam,
-				'pruefen'  => self::zeit_pruefen( $q ),
+				'pruefen'  => self::zeit_pruefen( $q ) || 'hand' === $flut,
 			)
 		);
 		FFWB_Eintraege::ergebnis( $id, $erg['gesendet'], $erg['gebremst'] );
-		set_transient(
-			'ffwb_doppelt_' . substr( $hash, 0, 32 ),
-			array(
-				'id'       => (int) $id,
-				'gesendet' => (bool) $erg['gesendet'],
-			),
-			15 * MINUTE_IN_SECONDS
-		);
 		if ( ! $spam ) {
+			set_transient(
+				'ffwb_doppelt_' . substr( $hash, 0, 32 ),
+				array(
+					'id'       => (int) $id,
+					'gesendet' => (bool) $erg['gesendet'],
+				),
+				15 * MINUTE_IN_SECONDS
+			);
 			$eintrag = $id ? FFWB_Eintraege::holen( $id ) : null;
 			if ( ! $eintrag ) {
 				$eintrag = array_merge(
@@ -615,6 +625,10 @@ class FFWB_Formular {
 		if ( '' !== $ok ) {
 			if ( null === self::$danke ) {
 				self::danke_laden();
+			}
+			if ( empty( self::$danke['gueltig'] ) ) {
+				// Schlüssel unbekannt, abgelaufen oder schon eingelöst: neutral, ohne „Bestätigung gesendet“.
+				return self::huelle( '<div class="ffwb-danke" id="ffwb-danke" role="status" tabindex="-1">' . wp_kses_post( FFWB_Texte::abgelaufen( self::seiten_url() . '#ffwb-formular' ) ) . '</div>' );
 			}
 			return self::huelle( self::danke_html( (string) self::$danke['email'], ! empty( self::$danke['gesendet'] ) ) );
 		}

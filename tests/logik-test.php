@@ -308,17 +308,18 @@ try {
 	FFWB_Test::pruef( $r['ok'] && $e && 'eingang' === $e['status'] && 'zeit' === $e['gebremst'], 'S6: falsche Signatur = Eingang, Bestätigung von Hand' );
 	FFWB_Test::gleich( count( FFWB_Test::$mails ), 0, 'Spam und Zeitprüfung: keine Mail' );
 	FFWB_Test::gleich( count( get_option( 'ffwb_offen', array() ) ), 3, 'Zeitprüfung im Sammelbericht' );
-	// S6: ffwb_ts ohne Signatur zählt nicht, eine gültige Signatur älter als 24 Stunden gilt als normal.
+	// S6: ffwb_ts ohne Signatur zählt nicht. Nachprüfung 4: Eine gültige Signatur älter als 24 Stunden heißt Bestätigung von Hand.
 	$alt = (string) ( FFWB_Kern::now() - 2 * DAY_IN_SECONDS );
 	$q   = array( 'ffwb_ts' => $alt, 'ffwb_tsig' => FFWB_Formular::signatur( 'ts|' . $alt ) );
-	FFWB_Test::gleich( FFWB_Formular::zeit_pruefen( $q ), false, 'S6: Seite aus dem Cache (älter als 24 Stunden) zählt als normal' );
+	FFWB_Test::gleich( FFWB_Formular::zeit_pruefen( $q ), true, 'N4: Seite älter als 24 Stunden = Bestätigung von Hand' );
 	FFWB_Test::gleich( FFWB_Formular::ts_gueltig( $q ), '', 'S6: alter Zeitstempel zählt nicht für die Mindestzeit' );
 	FFWB_Test::gleich( FFWB_Formular::ts_gueltig( array( 'ffwb_ts' => (string) ( FFWB_Kern::now() - 60 ) ) ), '', 'S6: Zeitstempel ohne Signatur zählt nicht' );
 	$jung = (string) ( FFWB_Kern::now() - 60 );
 	FFWB_Test::gleich( FFWB_Formular::ts_gueltig( array( 'ffwb_ts' => $jung, 'ffwb_tsig' => FFWB_Formular::signatur( 'ts|' . $jung ) ) ), $jung, 'S6: gültiger Zeitstempel zählt' );
 	FFWB_Test::$mails = array();
 	$r = FFWB_Test::eingang( 'cache@beispiel-kundin.example', '203.0.113.23', $q );
-	FFWB_Test::pruef( $r['ok'] && $r['gesendet'] && 1 === count( FFWB_Test::bestaetigungen() ), 'S6: Eingang von alter Seite bekommt die Bestätigung' );
+	$e = FFWB_Eintraege::holen( $r['id'] );
+	FFWB_Test::pruef( $r['ok'] && ! $r['gesendet'] && 0 === count( FFWB_Test::bestaetigungen() ) && $e && 'eingang' === $e['status'] && 'zeit' === $e['gebremst'], 'N4: Eingang von alter Seite gespeichert, Bestätigung von Hand' );
 
 	// S8: Dieselben Angaben zweimal (Doppelklick): ein Eintrag, eine Mail.
 	FFWB_Test::$mails = array();
@@ -333,6 +334,80 @@ try {
 	$r4 = FFWB_Test::eingang( 'doppelt@beispiel-kundin.example', '203.0.113.24' );
 	FFWB_Test::pruef( $r4['ok'] && ! $r4['doppelt'], 'S8: nach 15 Minuten wieder neu' );
 	FFWB_Test::$jetzt = 0;
+
+	// Nachprüfung 1: zaehlen() liefert den eigenen Stand aus derselben Abfrage.
+	FFWB_Test::bremse_leeren();
+	FFWB_Test::$jetzt = time();
+	$z = array( FFWB_Kern::zaehlen( 'n1|test', 60 ), FFWB_Kern::zaehlen( 'n1|test', 60 ), FFWB_Kern::zaehlen( 'n1|test', 60 ) );
+	FFWB_Test::gleich( $z, array( 1, 2, 3 ), 'N1: Zähler liefert 1, 2, 3' );
+	FFWB_Test::$jetzt = time() + 61;
+	FFWB_Test::gleich( FFWB_Kern::zaehlen( 'n1|test', 60 ), 1, 'N1: nach Ablauf wieder 1' );
+	FFWB_Test::gleich( FFWB_Kern::zaehlen( 'n1|test', 60 ), 2, 'N1: danach 2' );
+	FFWB_Test::$jetzt = 0;
+	// Nachprüfung 1: Wettlauf. Eine zweite, fast gleichzeitige Anfrage hat schon gezählt, ihr Ergebnis
+	// (Transient) fehlt aber noch. Dann wird trotzdem gespeichert und nichts als gesendet gemeldet.
+	FFWB_Test::bremse_leeren();
+	FFWB_Test::$mails = array();
+	$wq   = FFWB_Formular::werte(
+		array(
+			'ffwb_vorname'  => 'Erika',
+			'ffwb_nachname' => 'Mustermann',
+			'ffwb_email'    => 'wettlauf@beispiel-kundin.example',
+			'ffwb_vertrag'  => 'Kurs Frühling',
+			'ffwb_datum'    => '01.03.2026',
+		)
+	);
+	$hash = hash( 'sha256', strtolower( implode( "\x1f", $wq ) ) );
+	FFWB_Kern::zaehlen( 'doppelt|' . $hash, 15 * MINUTE_IN_SECONDS );
+	$r1 = FFWB_Test::eingang( 'wettlauf@beispiel-kundin.example', '203.0.113.25' );
+	FFWB_Test::pruef( $r1['ok'] && ! $r1['doppelt'] && (int) $r1['id'] > 0 && FFWB_Eintraege::holen( $r1['id'] ), 'N1: Wettlauf ohne Vorgänger: Widerruf gespeichert' );
+	FFWB_Test::gleich( count( FFWB_Test::bestaetigungen() ), 1, 'N1: Wettlauf: Bestätigung wirklich gesendet' );
+	$r2 = FFWB_Test::eingang( 'wettlauf@beispiel-kundin.example', '203.0.113.25' );
+	FFWB_Test::pruef( $r2['doppelt'] && (int) $r2['id'] === (int) $r1['id'], 'N1: danach mit Vorgänger: doppelt, gleiche Nummer' );
+	// Nachprüfung 1: Ein Spam-Vorgänger (Fallenfeld) sperrt einen echten Widerruf nicht.
+	FFWB_Test::bremse_leeren();
+	$rs = FFWB_Test::eingang( 'nachspam@beispiel-kundin.example', '203.0.113.26', array( 'ffwb_zusatz' => 'https://spam.example' ) );
+	$re = FFWB_Test::eingang( 'nachspam@beispiel-kundin.example', '203.0.113.26' );
+	$ee = FFWB_Eintraege::holen( $re['id'] );
+	FFWB_Test::pruef( $rs['ok'] && $re['ok'] && ! $re['doppelt'] && (int) $re['id'] !== (int) $rs['id'] && $ee && 'eingang' === $ee['status'], 'N1: nach Spam mit gleichen Angaben wird der echte Widerruf gespeichert' );
+
+	// Nachprüfung 3: Datenbankfehler beim Zähler. Die Bremse zählt über einen Transient weiter.
+	FFWB_Test::bremse_leeren();
+	delete_option( 'ffwb_hinweis_bremse_db' );
+	$kaputt = function ( $sql ) {
+		return ( false !== strpos( $sql, 'ON DUPLICATE KEY UPDATE' ) && false !== strpos( $sql, 'ffwb_rl_' ) ) ? 'SELECT * FROM ffwb_gibt_es_nicht_' . wp_rand() : $sql;
+	};
+	add_filter( 'query', $kaputt );
+	$alt_unter = $wpdb->suppress_errors( true );
+	$z         = array( FFWB_Kern::zaehlen( 'n3|test', 60 ), FFWB_Kern::zaehlen( 'n3|test', 60 ), FFWB_Kern::zaehlen( 'n3|test', 60 ) );
+	$wpdb->suppress_errors( $alt_unter );
+	remove_filter( 'query', $kaputt );
+	FFWB_Test::gleich( $z, array( 1, 2, 3 ), 'N3: bei Datenbankfehler zählt der Ersatz weiter' );
+	FFWB_Test::pruef( (int) get_option( 'ffwb_hinweis_bremse_db' ) > 0, 'N3: Hinweis gemerkt' );
+	$st = FFWB_Status::pruefungen();
+	FFWB_Test::pruef( isset( $st['bremse_db'] ) && false === $st['bremse_db']['ok'], 'N3: Status zeigt den Hinweis' );
+	FFWB_Test::pruef( false !== strpos( FFWB_Admin::status_text( $st['bremse_db'] ), 'database' ) || false !== strpos( FFWB_Admin::status_text( $st['bremse_db'] ), 'Datenbank' ), 'N3: Statustext verständlich' );
+	delete_option( 'ffwb_hinweis_bremse_db' );
+	$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE '\\_transient\\_ffwb\\_rlt\\_%' OR option_name LIKE '\\_transient\\_timeout\\_ffwb\\_rlt\\_%'" );
+	FFWB_Test::pruef( ! isset( FFWB_Status::pruefungen()['bremse_db'] ), 'N3: ohne Anlass kein Hinweis' );
+
+	// Nachprüfung 6: ffwb_ok mit unbekanntem oder schon eingelöstem Schlüssel: neutrale Meldung.
+	$_GET['ffwb_ok'] = 'unbekannt' . wp_rand( 1000, 9999 );
+	$danke = new ReflectionProperty( 'FFWB_Formular', 'danke' );
+	$danke->setAccessible( true );
+	$danke->setValue( null, null );
+	$html = strstr( FFWB_Formular::shortcode( array() ), 'id="ffwb-danke"' );
+	FFWB_Test::pruef( false !== strpos( $html, 'abgelaufen' ) && false === strpos( $html, 'eingegangen' ) && false === strpos( $html, 'angekommen' ), 'N6: abgelaufener Schlüssel ohne „Bestätigung gesendet“' );
+	set_transient( 'ffwb_danke_gueltig1234', array( 'email' => 'n6@beispiel-kundin.example', 'gesendet' => true ), 60 );
+	$_GET['ffwb_ok'] = 'gueltig1234';
+	$danke->setValue( null, null );
+	$html = strstr( FFWB_Formular::shortcode( array() ), 'id="ffwb-danke"' );
+	FFWB_Test::pruef( false !== strpos( $html, 'n6@beispiel-kundin.example' ) && false !== strpos( $html, 'eingegangen' ), 'N6: gültiger Schlüssel zeigt das Danke' );
+	$danke->setValue( null, null );
+	$html = strstr( FFWB_Formular::shortcode( array() ), 'id="ffwb-danke"' );
+	FFWB_Test::pruef( false !== strpos( $html, 'abgelaufen' ) && false === strpos( $html, 'n6@' ), 'N6: zweites Öffnen neutral' );
+	unset( $_GET['ffwb_ok'] );
+	$danke->setValue( null, null );
 
 	// ------------------------------------------------------------------ 8. Bremse
 	FFWB_Test::bremse_leeren();
@@ -609,6 +684,44 @@ try {
 	}
 	FFWB_Test::gleich( $flut, 2, 'S4: Flut ab dem Dreifachen der Grenze abgewiesen' );
 	FFWB_Test::gleich( (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}ffwb_eintraege" ) - $vor, $max, 'S4: abgewiesene Flut speichert nichts' );
+	FFWB_Test::$jetzt = 0;
+
+	// Nachprüfung 2: Hinter einem Proxy ohne Filter ffwb_client_ip keine Flut-Sperre. Alles wird
+	// gespeichert, ab der Grenze kommt die Bestätigung von Hand. Der Status erklärt das.
+	FFWB_Test::bremse_leeren();
+	delete_option( 'ffwb_hinweis_proxy' );
+	FFWB_Test::$jetzt = time();
+	FFWB_Test::$mails = array();
+	$_SERVER['HTTP_X_FORWARDED_FOR'] = '198.51.100.77';
+	FFWB_Test::gleich( FFWB_Kern::proxy_ohne_filter(), true, 'N2: Proxy ohne Filter erkannt' );
+	$vor  = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}ffwb_eintraege" );
+	$flut = 0;
+	$hand = 0;
+	for ( $i = 1; $i <= $max + 2; $i++ ) {
+		$r = FFWB_Test::eingang( "proxy$i@beispiel-kundin.example", '203.0.113.150' );
+		if ( ! empty( $r['flut'] ) ) {
+			++$flut;
+		}
+		if ( $r['ok'] && ! $r['gesendet'] ) {
+			++$hand;
+		}
+	}
+	FFWB_Test::gleich( $flut, 0, 'N2: hinter Proxy keine Flut-Sperre' );
+	FFWB_Test::gleich( (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}ffwb_eintraege" ) - $vor, $max + 2, 'N2: hinter Proxy alles gespeichert' );
+	FFWB_Test::pruef( $hand >= 2 && $r['ok'] && ! $r['gesendet'], 'N2: über der Grenze Bestätigung von Hand', "von Hand: $hand" );
+	$st = FFWB_Status::pruefungen();
+	FFWB_Test::pruef( isset( $st['proxy'] ) && false !== strpos( FFWB_Admin::status_text( $st['proxy'] ), 'ffwb_client_ip' ), 'N2: Status erklärt den Filter ffwb_client_ip' );
+	// Mit Filter gilt die Flut-Sperre wieder, der Hinweis verschwindet.
+	$f = function ( $ip ) {
+		return $ip;
+	};
+	add_filter( 'ffwb_client_ip', $f );
+	FFWB_Test::gleich( FFWB_Kern::proxy_ohne_filter(), false, 'N2: mit Filter kein Proxy-Fall' );
+	FFWB_Test::gleich( FFWB_Kern::flut_stufe(), 'sperre', 'N2: mit Filter wieder Flut-Sperre' );
+	FFWB_Test::pruef( ! isset( FFWB_Status::pruefungen()['proxy'] ), 'N2: mit Filter kein Hinweis' );
+	remove_filter( 'ffwb_client_ip', $f );
+	unset( $_SERVER['HTTP_X_FORWARDED_FOR'] );
+	delete_option( 'ffwb_hinweis_proxy' );
 	FFWB_Test::$jetzt = 0;
 	// S4: Sammelbericht nennt, dass mehr als 500 offen sind.
 	update_option( 'ffwb_offen_mehr', 42, false );

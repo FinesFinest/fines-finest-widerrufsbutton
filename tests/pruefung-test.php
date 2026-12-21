@@ -483,12 +483,18 @@ try {
 	$e = FFWB_PT::ergebnis_alle( 'Kanzlei TOKEN-SEHR-GEHEIM-4711' );
 	FFWB_PT_Kanzlei::$ergebnis = $e;
 	FFWB_PT::fehler_code( FFWB_Pruefung::ergebnis_abholen(), 'ffwb_ergebnis', 'S9: Prüfername mit Zugangsdaten abgelehnt (geschwärzt, dann ungültig)' );
+	// Nachprüfung 5: Ein Passwort im freigegebenen Text wird nicht still geschwärzt, das Ergebnis wird abgelehnt.
 	$e = FFWB_PT::ergebnis_alle( 'Testkanzlei (Dr. Muster & Partner)' );
 	$e['bausteine'][0]['freigegebener_text'] = 'Text mit TOKEN-SEHR-GEHEIM-4711 darin';
 	FFWB_PT_Kanzlei::$ergebnis = $e;
+	FFWB_PT::fehler_code( FFWB_Pruefung::ergebnis_abholen(), 'ffwb_ergebnis', 'S9: Passwort im freigegebenen Text, Ergebnis abgelehnt' );
+	FFWB_PT::pruef( false === strpos( wp_json_encode( FFWB_Pruefung::daten() ), 'TOKEN-SEHR-GEHEIM' ), 'S9: abgelehntes Ergebnis nicht gespeichert' );
+	// Andere Zugangsfelder (Adresse) bleiben im freigegebenen Text unverändert.
+	$e['bausteine'][0]['freigegebener_text'] = 'Text mit https://kanzlei.example/api darin';
+	FFWB_PT_Kanzlei::$ergebnis = $e;
 	FFWB_PT::gleich( FFWB_Pruefung::ergebnis_abholen(), 8, 'S9: Prüfername mit . , - ( ) & erlaubt' );
 	$frei = wp_json_encode( FFWB_Pruefung::daten() );
-	FFWB_PT::pruef( false === strpos( $frei, 'TOKEN-SEHR-GEHEIM' ) && false !== strpos( $frei, 'Dr. Muster & Partner' ), 'S9: freigegebener Text geschwärzt' );
+	FFWB_PT::pruef( false !== strpos( $frei, 'Dr. Muster & Partner' ) && false !== strpos( $frei, 'kanzlei.example\/api darin' ), 'S9: freigegebener Text ohne Passwort unverändert gespeichert' );
 	FFWB_Pruefung::einreichen( 'testkanzlei' );
 	FFWB_PT_Kanzlei::$ergebnis = FFWB_PT::ergebnis_alle( 'Testkanzlei' );
 	FFWB_PT::gleich( FFWB_Pruefung::ergebnis_abholen(), 8, 'Gültiges Ergebnis vom Adapter übernommen' );

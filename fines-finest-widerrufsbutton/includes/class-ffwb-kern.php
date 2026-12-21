@@ -202,30 +202,115 @@ class FFWB_Kern {
 	 * Schritt hoch (INSERT … ON DUPLICATE KEY UPDATE). So gehen auch bei gleichzeitigen Anfragen
 	 * keine Zählungen verloren. Ist das Zeitfenster abgelaufen, beginnt der Zähler neu bei 1.
 	 *
+	 * Den eigenen Stand liefert dieselbe Abfrage: Legt sie die Zeile neu an, ist er 1. Ändert sie
+	 * eine bestehende Zeile, merkt sich die Datenbank den neuen Stand über LAST_INSERT_ID(). So
+	 * bekommt jede von zwei gleichzeitigen Anfragen einen eigenen Stand.
+	 *
 	 * @param string $schluessel Schlüssel.
 	 * @param int    $sekunden   Zeitfenster.
 	 * @return int Stand nach dem Hochzählen.
 	 */
 	public static function zaehlen( $schluessel, $sekunden ) {
 		global $wpdb;
-		$k     = 'ffwb_rl_' . substr( wp_hash( $schluessel ), 0, 24 );
-		$jetzt = self::now();
-		$neu   = '1|' . ( $jetzt + max( 1, (int) $sekunden ) );
-		$wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$hash     = substr( wp_hash( $schluessel ), 0, 24 );
+		$k        = 'ffwb_rl_' . $hash;
+		$jetzt    = self::now();
+		$sekunden = max( 1, (int) $sekunden );
+		$bis      = $jetzt + $sekunden;
+		$zeilen   = $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 			$wpdb->prepare(
 				"INSERT INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'off')
-				ON DUPLICATE KEY UPDATE option_value = IF( CAST( SUBSTRING_INDEX( option_value, '|', -1 ) AS UNSIGNED ) <= %d, %s,
-				CONCAT( CAST( SUBSTRING_INDEX( option_value, '|', 1 ) AS UNSIGNED ) + 1, '|', SUBSTRING_INDEX( option_value, '|', -1 ) ) )",
+				ON DUPLICATE KEY UPDATE option_value = IF( CAST( SUBSTRING_INDEX( option_value, '|', -1 ) AS UNSIGNED ) <= %d,
+				CONCAT( LAST_INSERT_ID( 1 ), '|', %d ),
+				CONCAT( LAST_INSERT_ID( CAST( SUBSTRING_INDEX( option_value, '|', 1 ) AS UNSIGNED ) + 1 ), '|', SUBSTRING_INDEX( option_value, '|', -1 ) ) )",
 				$k,
-				$neu,
+				'1|' . $bis,
 				$jetzt,
-				$neu
+				$bis
 			)
 		);
-		$v = (string) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $k ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-		$n = (int) strtok( $v, '|' );
-		// Klappt das Schreiben nicht (Datenbankfehler), zählt der Aufruf trotzdem einmal.
+		if ( '' !== $wpdb->last_error || false === $zeilen ) {
+			// Datenbankfehler: nicht offen lassen, sondern über einen Transient weiterzählen.
+			return self::zaehlen_ersatz( $hash, $sekunden );
+		}
+		if ( 1 === (int) $zeilen ) {
+			return 1;
+		}
+		$n = (int) $wpdb->get_var( 'SELECT LAST_INSERT_ID()' ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		if ( '' !== $wpdb->last_error ) {
+			return self::zaehlen_ersatz( $hash, $sekunden );
+		}
 		return max( 1, $n );
+	}
+
+	/**
+	 * Ersatz für zaehlen() bei einem Datenbankfehler: Zähler im Transient. Nicht ganz genau bei
+	 * gleichzeitigen Anfragen, aber die Bremse bleibt wirksam. Merkt sich den Fehler für den Status.
+	 *
+	 * @param string $hash     Gekürzter Schlüssel.
+	 * @param int    $sekunden Zeitfenster.
+	 * @return int Stand nach dem Hochzählen.
+	 */
+	protected static function zaehlen_ersatz( $hash, $sekunden ) {
+		$jetzt = self::now();
+		$k     = 'ffwb_rlt_' . $hash;
+		$v     = get_transient( $k );
+		if ( is_array( $v ) && isset( $v['n'], $v['bis'] ) && (int) $v['bis'] > $jetzt ) {
+			$v['n'] = (int) $v['n'] + 1;
+		} else {
+			$v = array(
+				'n'   => 1,
+				'bis' => $jetzt + $sekunden,
+			);
+		}
+		set_transient( $k, $v, max( 1, (int) $v['bis'] - $jetzt ) );
+		self::hinweis_merken( 'ffwb_hinweis_bremse_db' );
+		return (int) $v['n'];
+	}
+
+	/**
+	 * Hinweis für den Status-Reiter merken (Zeitpunkt). Schreibt höchstens einmal pro Stunde.
+	 *
+	 * @param string $name Name der Option.
+	 */
+	public static function hinweis_merken( $name ) {
+		$alt = (int) get_option( $name, 0 );
+		if ( self::now() - $alt > HOUR_IN_SECONDS ) {
+			update_option( $name, self::now(), false );
+		}
+	}
+
+	/**
+	 * Hinweis aus den letzten 30 Tagen? Ältere Hinweise werden gelöscht.
+	 *
+	 * @param string $name Name der Option.
+	 * @return int Zeitpunkt oder 0.
+	 */
+	public static function hinweis( $name ) {
+		$t = (int) get_option( $name, 0 );
+		if ( $t && self::now() - $t > 30 * DAY_IN_SECONDS ) {
+			delete_option( $name );
+			return 0;
+		}
+		return $t;
+	}
+
+	/**
+	 * Kommt die Anfrage über einen Proxy (Cloudflare, Load Balancer), ohne dass der Filter
+	 * ffwb_client_ip die echte Adresse liefert? Dann teilen sich viele Besucher*innen eine Adresse.
+	 *
+	 * @return bool
+	 */
+	public static function proxy_ohne_filter() {
+		if ( has_filter( 'ffwb_client_ip' ) ) {
+			return false;
+		}
+		foreach ( array( 'HTTP_CF_CONNECTING_IP', 'HTTP_X_FORWARDED_FOR', 'HTTP_X_REAL_IP' ) as $h ) {
+			if ( isset( $_SERVER[ $h ] ) && '' !== trim( sanitize_text_field( wp_unslash( $_SERVER[ $h ] ) ) ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -249,14 +334,32 @@ class FFWB_Kern {
 	 * @return bool
 	 */
 	public static function flut() {
+		return 'sperre' === self::flut_stufe();
+	}
+
+	/**
+	 * Flut prüfen und zählen. Ergebnis: leer (alles gut), „sperre“ (nichts speichern) oder „hand“.
+	 * „hand“ gilt hinter einem Proxy ohne den Filter ffwb_client_ip: Dort teilen sich viele
+	 * Besucher*innen eine Adresse. Der Widerruf wird gespeichert, die Bestätigung kommt von Hand.
+	 *
+	 * @return string
+	 */
+	public static function flut_stufe() {
+		$proxy = self::proxy_ohne_filter();
+		if ( $proxy ) {
+			self::hinweis_merken( 'ffwb_hinweis_proxy' );
+		}
 		if ( ! self::ip_echt() ) {
-			return false;
+			return '';
 		}
 		$b   = FFWB_Settings::get( 'bremse' );
 		$ipk = self::ip_schluessel();
 		$h   = self::zaehlen( 'flut|' . $ipk, HOUR_IN_SECONDS );
 		$t   = self::zaehlen( 'fluttag|' . $ipk, DAY_IN_SECONDS );
-		return $h > 3 * (int) $b['ip_stunde'] || $t > 3 * (int) $b['ip_tag'];
+		if ( $h > 3 * (int) $b['ip_stunde'] || $t > 3 * (int) $b['ip_tag'] ) {
+			return $proxy ? 'hand' : 'sperre';
+		}
+		return '';
 	}
 
 	/**

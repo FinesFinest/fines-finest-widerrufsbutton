@@ -267,6 +267,24 @@ class FFWB_Texte {
 	}
 
 	/**
+	 * Meldung, wenn die Adresse mit dem Danke-Schlüssel abgelaufen ist oder schon geöffnet wurde.
+	 * Sagt nicht, dass eine Bestätigung verschickt wurde.
+	 *
+	 * @param string $formular Adresse des Formulars ohne Schlüssel.
+	 * @return string HTML.
+	 */
+	public static function abgelaufen( $formular ) {
+		$sie = self::sie();
+		$pf  = (string) FFWB_Settings::get( 'postfach' );
+		$ml  = '' !== $pf ? '<a href="mailto:' . esc_attr( $pf ) . '">' . esc_html( $pf ) . '</a>' : 'die E-Mail-Adresse im Impressum';
+		return '<p><strong>Diese Seite ist abgelaufen.</strong></p><p>'
+			. ( $sie
+				? 'Haben Sie gerade einen Widerruf geschickt, kommt die Eingangsbestätigung per E-Mail. Ist sie nach einer Stunde nicht da, schreiben Sie an ' . $ml . '.'
+				: 'Hast du gerade einen Widerruf geschickt, kommt die Eingangsbestätigung per E-Mail. Ist sie nach einer Stunde nicht da, schreib an ' . $ml . '.' )
+			. '</p><p><a href="' . esc_url( $formular ) . '">Zum Formular</a></p>';
+	}
+
+	/**
 	 * Text der Seite „Vertrag widerrufen“ ohne Formular (HTML, drei Absätze: vor dem Formular zwei, danach einer).
 	 *
 	 * @return array vorher (HTML), nachher (HTML).

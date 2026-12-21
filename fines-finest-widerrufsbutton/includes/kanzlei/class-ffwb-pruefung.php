@@ -735,6 +735,28 @@ class FFWB_Pruefung {
 		return $t;
 	}
 
+	/**
+	 * Steht ein gespeichertes Passwort einer Prüfstelle im Text? Für den freigegebenen Text: Der
+	 * wird nicht still geändert. Steckt ein Passwort darin, lehnt das Plugin das Ergebnis ab.
+	 *
+	 * @param string $t Text.
+	 * @return bool
+	 */
+	public static function enthaelt_passwort( $t ) {
+		foreach ( self::stellen() as $id => $s ) {
+			foreach ( self::felder( $s ) as $k => $f ) {
+				if ( 'passwort' !== $f['typ'] ) {
+					continue;
+				}
+				$v = self::zugang( $id, $k );
+				if ( strlen( $v ) >= 4 && false !== strpos( $t, $v ) ) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
 	/* ------------------------------------------------------------------ Zustimmung */
 
 	/**
@@ -997,7 +1019,10 @@ class FFWB_Pruefung {
 				if ( ! is_string( $b['freigegebener_text'] ) || mb_strlen( $b['freigegebener_text'] ) > 50000 ) {
 					return new WP_Error( 'ffwb_ergebnis', __( 'The approved text is too long (at most 50000 characters). Nothing was saved.', 'fines-finest-widerrufsbutton' ) );
 				}
-				$frei = self::normalisieren( self::schwaerzen( wp_kses_post( wp_check_invalid_utf8( $b['freigegebener_text'], true ) ) ) );
+				if ( self::enthaelt_passwort( $b['freigegebener_text'] ) ) {
+					return new WP_Error( 'ffwb_ergebnis', __( 'The approved text contains a stored password of a review service. Nothing was saved. Please check the result with the review service.', 'fines-finest-widerrufsbutton' ) );
+				}
+				$frei = self::normalisieren( wp_kses_post( wp_check_invalid_utf8( $b['freigegebener_text'], true ) ) );
 			}
 			$neu[ $id ] = array(
 				'von'      => $von,

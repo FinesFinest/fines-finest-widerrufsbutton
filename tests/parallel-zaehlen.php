@@ -24,8 +24,8 @@ if ( isset( $args[0] ) && 'ergebnis' === $args[0] ) {
 	return;
 }
 
-$ffwb_pz_max = 0;
+// Jeder Aufruf gibt seinen eigenen Stand aus, eine Zahl pro Zeile. Über alle Prozesse müssen
+// die Stände genau 1 bis 200 sein, jeder einmal (Nachprüfung 1).
 for ( $i = 0; $i < 25; $i++ ) {
-	$ffwb_pz_max = max( $ffwb_pz_max, FFWB_Kern::zaehlen( 'paralleltest|zaehler', HOUR_IN_SECONDS ) );
+	echo (int) FFWB_Kern::zaehlen( 'paralleltest|zaehler', HOUR_IN_SECONDS ) . "\n";
 }
-echo $ffwb_pz_max . "\n";
