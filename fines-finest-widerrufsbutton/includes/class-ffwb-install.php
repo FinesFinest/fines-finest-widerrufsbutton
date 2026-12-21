@@ -3,8 +3,8 @@
  * Aktivierung, Tabelle, Upgrade, Geheimnis.
  *
  * Muster wie FFBooking_Install: Nach dbDelta() wird die Tabelle mit SHOW TABLES geprüft. Erst dann
- * steht ffwb_db_version. Fehlt sie, steht der Grund als Hinweis im Backend, der nächste Aufruf
- * versucht es erneut, und das Plugin fragt die Tabelle nirgends ab.
+ * steht ffwb_db_version. Fehlt sie, steht der Grund als Hinweis im Backend. Der nächste Aufruf
+ * versucht es erneut. Bis dahin fragt das Plugin die Tabelle nirgends ab.
  *
  * @package FinesFinestWiderrufsbutton
  */
@@ -48,6 +48,10 @@ class FFWB_Install {
 		self::maybe_upgrade( true );
 		update_option( 'ffwb_version', FFWB_VERSION, false );
 		set_transient( 'ffwb_aktiviert', 1, 300 );
+		self::aufraeumen_planen();
+		if ( class_exists( 'FFWB_Updater' ) ) {
+			FFWB_Updater::enable_auto_update_once( true );
+		}
 	}
 
 	/**
@@ -56,6 +60,24 @@ class FFWB_Install {
 	 */
 	public static function deactivate() {
 		wp_clear_scheduled_hook( 'ffwb_sammelbericht' );
+		wp_clear_scheduled_hook( 'ffwb_spam_aufraeumen' );
+	}
+
+	/**
+	 * Täglichen Lauf planen, der Spam nach 30 Tagen und abgelaufene Zähler löscht.
+	 */
+	public static function aufraeumen_planen() {
+		if ( ! wp_next_scheduled( 'ffwb_spam_aufraeumen' ) ) {
+			wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', 'ffwb_spam_aufraeumen' );
+		}
+	}
+
+	/**
+	 * Der tägliche Lauf. Echte Widerrufe bleiben immer stehen.
+	 */
+	public static function aufraeumen() {
+		FFWB_Eintraege::spam_loeschen( '', 30 );
+		FFWB_Kern::zaehler_aufraeumen();
 	}
 
 	/**
@@ -72,6 +94,7 @@ class FFWB_Install {
 		if ( is_array( $offen ) && $offen && ! wp_next_scheduled( 'ffwb_sammelbericht' ) ) {
 			wp_schedule_single_event( time() + 5 * MINUTE_IN_SECONDS, 'ffwb_sammelbericht' );
 		}
+		self::aufraeumen_planen();
 	}
 
 	/**

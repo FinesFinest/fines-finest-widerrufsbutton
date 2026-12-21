@@ -26,23 +26,45 @@ class FFWB_Fuss {
 	}
 
 	/**
-	 * Seite „Vertrag widerrufen“ nach Titelform (auch Entwurf).
+	 * Seite „Vertrag widerrufen“ (auch Entwurf). Zuerst die beim Einrichten gemerkte Seite, damit eine
+	 * geänderte Titelform nichts kaputt macht. Sonst die Seite mit der Titelform aus den Einstellungen.
 	 *
 	 * @return WP_Post|null
 	 */
 	public static function seite() {
+		$id = (int) get_option( 'ffwb_seite_id', 0 );
+		if ( $id > 0 ) {
+			$p = get_post( $id );
+			if ( $p instanceof WP_Post && 'page' === $p->post_type && 'trash' !== $p->post_status ) {
+				return $p;
+			}
+		}
 		$p = get_page_by_path( FFWB_Settings::get( 'seite_slug' ) );
 		return ( $p instanceof WP_Post && 'trash' !== $p->post_status ) ? $p : null;
 	}
 
 	/**
-	 * Läuft das Formular?
+	 * Wird gerade die Seite „Vertrag widerrufen“ angezeigt?
+	 *
+	 * @return bool
+	 */
+	public static function ist_seite() {
+		if ( ! is_page() ) {
+			return false;
+		}
+		$p = self::seite();
+		return ( $p && (int) get_queried_object_id() === (int) $p->ID ) || is_page( FFWB_Settings::get( 'seite_slug' ) );
+	}
+
+	/**
+	 * Läuft das Formular? Ist Fluent Forms gewählt, aber aus oder ohne Formular, springt das eigene
+	 * Formular ein (FFWB_Formular::art()).
 	 *
 	 * @return bool
 	 */
 	public static function formular_ok() {
-		if ( 'fluent' === FFWB_Settings::get( 'formular' ) ) {
-			return FFWB_Fluent::formular_ok();
+		if ( 'fluent' === FFWB_Formular::art() ) {
+			return true;
 		}
 		return FFWB_Install::ready();
 	}
@@ -65,7 +87,7 @@ class FFWB_Fuss {
 		} elseif ( ! FFWB_Settings::eingerichtet() ) {
 			$grund = 'in den Einstellungen fehlt ' . FFWB_Texte::fehlt_text( FFWB_Settings::fehlt() );
 		} elseif ( ! self::formular_ok() ) {
-			$grund = 'fluent' === FFWB_Settings::get( 'formular' ) ? 'Formular fehlt oder Fluent Forms ist aus' : 'Datenbanktabelle fehlt';
+			$grund = 'Datenbanktabelle fehlt';
 		} else {
 			$grund = 'Seite ist noch Entwurf';
 		}
@@ -105,7 +127,9 @@ class FFWB_Fuss {
 			define( 'DONOTCACHEPAGE', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- Standard-Konstante der Cache-Plugins.
 		}
 		$text = 'Vertrag widerrufen' . ( $titel ? ' (nur für dich sichtbar: ' . $titel . ')' : '' );
-		echo '<div id="ffwb-fuss" style="text-align:center;padding:10px 16px 14px;font-size:14px;"><a id="ffwb-fuss-link" style="display:inline-block;padding:8px 0;" href="' . esc_url( $z['url'] ) . '">' . esc_html( $text ) . '</a></div>';
+		// Ersatzplatz unter der Fußzeile: gut sichtbar und mindestens 44 Pixel hoch, auch ohne Skript.
+		$stil = 'display:inline-flex;align-items:center;min-height:44px;padding:0 4px;' . ( 'fett' === FFWB_Settings::get( 'fuss_stil' ) ? 'font-weight:700;' : '' );
+		echo '<div id="ffwb-fuss" style="text-align:center;padding:10px 16px 14px;font-size:14px;"><a id="ffwb-fuss-link" style="' . esc_attr( $stil ) . '" href="' . esc_url( $z['url'] ) . '">' . esc_html( $text ) . '</a></div>';
 
 		wp_enqueue_script( 'ffwb-fuss', FFWB_URL . 'assets/js/ffwb-fuss.js', array(), FFWB_VERSION, array( 'in_footer' => true ) );
 		wp_add_inline_script(

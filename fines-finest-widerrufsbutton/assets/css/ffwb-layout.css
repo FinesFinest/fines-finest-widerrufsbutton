@@ -120,6 +120,10 @@
 .ffwb-danke {
 	padding: 16px 18px;
 	border-left: 3px solid currentColor;
+	overflow-wrap: anywhere;
+}
+.ffwb-fehlerkasten {
+	overflow-wrap: anywhere;
 }
 .ffwb-danke p:last-child {
 	margin-bottom: 0;

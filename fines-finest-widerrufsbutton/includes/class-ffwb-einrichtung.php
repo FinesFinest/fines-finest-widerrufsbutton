@@ -63,14 +63,8 @@ class FFWB_Einrichtung {
 	 */
 	public static function seite() {
 		$slug = FFWB_Settings::get( 'seite_slug' );
-		$p    = get_page_by_path( $slug );
-		if ( ! $p ) {
-			$alt = (int) get_option( 'ffwb_seite_id', 0 );
-			$p   = $alt ? get_post( $alt ) : null;
-			if ( $p && ( 'page' !== $p->post_type || 'trash' === $p->post_status ) ) {
-				$p = null;
-			}
-		}
+		// Zuerst die gemerkte Seite (auch wenn ihre Adresse geändert wurde), dann die Adresse.
+		$p = FFWB_Fuss::seite();
 		if ( $p instanceof WP_Post && 'trash' !== $p->post_status ) {
 			return array(
 				'code'   => 'seite_da',

@@ -10,8 +10,10 @@
  *   personenbezogene Daten in der Adresse.
  *
  * Kein WP-Nonce als Pflicht: Die Seite ist öffentlich und liegt oft im Seitencache. Schutz über ein
- * unsichtbares Fallenfeld, eine Mindestzeit (signierter Zeitstempel) und die Bremse im Kern. Im
- * Spam-Fall stiller Erfolg ohne Mail, Eintrag als Spam markiert, er kommt in den Sammelbericht.
+ * unsichtbares Fallenfeld, einen signierten Zeitstempel, die Bremse im Kern und eine Sperre bei einer
+ * Flut von derselben Verbindung. Spam ist nur ein gefülltes Fallenfeld: stiller Erfolg ohne Mail,
+ * Eintrag als Spam markiert, er kommt in den Sammelbericht. Zu schnell abgeschickt oder ohne gültigen
+ * Zeitstempel: normaler Eintrag, die Bestätigung kommt aber von Hand (Sammelbericht).
  *
  * @package FinesFinestWiderrufsbutton
  */
@@ -29,11 +31,51 @@ class FFWB_Formular {
 	const REST_NS   = 'fines-finest-widerrufsbutton/v1';
 
 	/**
+	 * Name des Fallenfelds. Bewusst ohne Wort, das Browser automatisch ausfüllen.
+	 */
+	const FALLE = 'ffwb_zusatz';
+
+	/**
+	 * Höchstes Alter eines Zeitstempels in Sekunden. Älter: neuer Zeitstempel (Seite lag im Cache).
+	 */
+	const TS_MAX = DAY_IN_SECONDS;
+
+	/**
 	 * Zähler für eindeutige IDs.
 	 *
 	 * @var int
 	 */
 	protected static $nr = 0;
+
+	/**
+	 * Danke-Angaben nach der Weiterleitung (einmal gelesen, dann gelöscht).
+	 *
+	 * @var array|null
+	 */
+	protected static $danke = null;
+
+	/**
+	 * Welches Formular läuft wirklich? Fluent Forms nur, wenn es aktiv ist und das Formular
+	 * veröffentlicht ist. Sonst springt das eigene Formular ein, damit Besucher*innen immer
+	 * widerrufen können.
+	 *
+	 * @return string eigen oder fluent.
+	 */
+	public static function art() {
+		if ( 'fluent' === FFWB_Settings::get( 'formular' ) && (int) FFWB_Settings::get( 'formular_id' ) > 0 && FFWB_Fluent::formular_ok() ) {
+			return 'fluent';
+		}
+		return 'eigen';
+	}
+
+	/**
+	 * Ist Fluent Forms gewählt, läuft aber nicht (eigenes Formular als Ersatz)?
+	 *
+	 * @return bool
+	 */
+	public static function ersatz() {
+		return 'fluent' === FFWB_Settings::get( 'formular' ) && 'eigen' === self::art();
+	}
 
 	/**
 	 * Felder: Name => Höchstlänge der Eingabe.
@@ -60,6 +102,47 @@ class FFWB_Formular {
 		add_action( 'admin_post_ffwb_widerruf', array( __CLASS__, 'admin_post' ) );
 		add_action( 'admin_post_nopriv_ffwb_widerruf', array( __CLASS__, 'admin_post' ) );
 		add_action( 'wp_enqueue_scripts', array( __CLASS__, 'assets_frueh' ) );
+		add_action( 'template_redirect', array( __CLASS__, 'danke_laden' ), 1 );
+		add_filter( 'the_content', array( __CLASS__, 'fluent_ersetzen' ), 9 );
+	}
+
+	/**
+	 * Fluent Forms aus oder Formular weg: Den Shortcode des Widerrufsformulars im Seiteninhalt durch
+	 * das eigene Formular ersetzen, damit niemand vor einer leeren Seite steht. Läuft vor do_shortcode.
+	 *
+	 * @param string $c Inhalt.
+	 * @return string
+	 */
+	public static function fluent_ersetzen( $c ) {
+		if ( ! is_string( $c ) || false === strpos( $c, '[fluentform' ) || ! self::ersatz() ) {
+			return $c;
+		}
+		$fid = (int) FFWB_Settings::get( 'formular_id' );
+		return (string) preg_replace( '/\[fluentform\b[^\]]*\bid=["\']?' . $fid . '\b["\']?[^\]]*\]/', '[' . self::SHORTCODE . ']', $c );
+	}
+
+	/**
+	 * Nach der Weiterleitung ohne JavaScript: Schlüssel einmal einlösen, Seite nicht cachen,
+	 * Schlüssel nicht als Referrer weitergeben.
+	 */
+	public static function danke_laden() {
+		$ok = isset( $_GET['ffwb_ok'] ) ? sanitize_key( wp_unslash( $_GET['ffwb_ok'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( '' === $ok ) {
+			return;
+		}
+		if ( ! headers_sent() ) {
+			nocache_headers();
+			header( 'Referrer-Policy: no-referrer' );
+		}
+		if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+			define( 'DONOTCACHEPAGE', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- Standard-Konstante der Cache-Plugins.
+		}
+		$d = get_transient( 'ffwb_danke_' . $ok );
+		delete_transient( 'ffwb_danke_' . $ok );
+		self::$danke = array(
+			'email'    => is_array( $d ) && isset( $d['email'] ) ? (string) $d['email'] : ( is_string( $d ) ? $d : '' ),
+			'gesendet' => is_array( $d ) ? ! empty( $d['gesendet'] ) : true,
+		);
 	}
 
 	/**
@@ -136,7 +219,24 @@ class FFWB_Formular {
 			$v       = isset( $q[ 'ffwb_' . $k ] ) && is_scalar( $q[ 'ffwb_' . $k ] ) ? (string) $q[ 'ffwb_' . $k ] : '';
 			$w[ $k ] = mb_substr( trim( sanitize_text_field( $v ) ), 0, $max );
 		}
+		$w['email'] = self::email_ascii( $w['email'] );
 		return $w;
+	}
+
+	/**
+	 * Domain mit Umlauten (müller.de) in die ASCII-Form umwandeln, wenn der Server das kann.
+	 * Sonst bleibt die Adresse unverändert und pruefen() meldet sie verständlich.
+	 *
+	 * @param string $mail Adresse.
+	 * @return string
+	 */
+	public static function email_ascii( $mail ) {
+		$at = strrpos( $mail, '@' );
+		if ( false === $at || ! preg_match( '/[^\x00-\x7F]/', substr( $mail, $at + 1 ) ) || ! function_exists( 'idn_to_ascii' ) ) {
+			return $mail;
+		}
+		$dom = defined( 'INTL_IDNA_VARIANT_UTS46' ) ? idn_to_ascii( substr( $mail, $at + 1 ), IDNA_DEFAULT, INTL_IDNA_VARIANT_UTS46 ) : idn_to_ascii( substr( $mail, $at + 1 ) );
+		return is_string( $dom ) && '' !== $dom ? substr( $mail, 0, $at + 1 ) . $dom : $mail;
 	}
 
 	/**
@@ -153,8 +253,14 @@ class FFWB_Formular {
 				$f[ $k ] = $t[ 'f_' . $k ];
 			}
 		}
-		if ( ! isset( $f['email'] ) && ( '' === FFWB_Kern::email( $w['email'] ) || ! preg_match( '/^[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}$/D', $w['email'] ) || false !== strpos( $w['email'], '..' ) ) ) {
-			$f['email'] = $t['f_mailform'];
+		if ( ! isset( $f['email'] ) ) {
+			$at = strrpos( $w['email'], '@' );
+			if ( false !== $at && preg_match( '/[^\x00-\x7F]/', substr( $w['email'], $at + 1 ) ) ) {
+				$f['email'] = $t['f_mail_idn'];
+			} elseif ( '' === FFWB_Kern::email( $w['email'] ) || false !== strpos( $w['email'], '..' ) || ! preg_match( '/\.[A-Za-z0-9\-]{2,}$/D', $w['email'] ) ) {
+				// Wie WordPress (is_email und sanitize_email), dazu eine Domain mit Punkt. o'brien@beispiel.de ist gültig.
+				$f['email'] = $t['f_mailform'];
+			}
 		}
 		if ( ! isset( $f['vorname'] ) && '' === FFWB_Kern::name( $w['vorname'] ) ) {
 			$f['vorname'] = $t['f_vorname'];
@@ -166,16 +272,45 @@ class FFWB_Formular {
 	}
 
 	/**
-	 * Spam? Fallenfeld gefüllt, Zeitstempel ungültig oder zu schnell.
+	 * Spam? Nur wenn das Fallenfeld gefüllt ist (auch der alte Name aus Seiten im Cache).
 	 *
 	 * @param array $q Rohdaten.
 	 * @return bool
 	 */
 	public static function ist_spam( $q ) {
-		$hp = isset( $q['ffwb_website'] ) && is_scalar( $q['ffwb_website'] ) ? trim( (string) $q['ffwb_website'] ) : '';
-		if ( '' !== $hp ) {
-			return true;
+		foreach ( array( self::FALLE, 'ffwb_website' ) as $n ) {
+			if ( isset( $q[ $n ] ) && is_scalar( $q[ $n ] ) && '' !== trim( (string) $q[ $n ] ) ) {
+				return true;
+			}
 		}
+		return false;
+	}
+
+	/**
+	 * Zeitstempel aus der Anfrage, nur wenn die Signatur stimmt und er höchstens 24 Stunden alt ist.
+	 *
+	 * @param array $q Rohdaten.
+	 * @return string Zeitstempel oder leer.
+	 */
+	public static function ts_gueltig( $q ) {
+		$ts  = isset( $q['ffwb_ts'] ) && is_scalar( $q['ffwb_ts'] ) ? (string) $q['ffwb_ts'] : '';
+		$sig = isset( $q['ffwb_tsig'] ) && is_scalar( $q['ffwb_tsig'] ) ? (string) $q['ffwb_tsig'] : '';
+		if ( ! preg_match( '/^\d{1,12}$/D', $ts ) || ! hash_equals( self::signatur( 'ts|' . $ts ), $sig ) ) {
+			return '';
+		}
+		$alter = FFWB_Kern::now() - (int) $ts;
+		return ( $alter >= 0 && $alter <= self::TS_MAX ) ? $ts : '';
+	}
+
+	/**
+	 * Bestätigung von Hand statt automatisch? Ja, wenn die Signatur fehlt oder falsch ist oder das
+	 * Formular schneller als die Mindestzeit abgeschickt wurde. Ein Zeitstempel mit gültiger Signatur,
+	 * der älter als 24 Stunden ist, kommt von einer Seite im Cache und zählt als normal.
+	 *
+	 * @param array $q Rohdaten.
+	 * @return bool
+	 */
+	public static function zeit_pruefen( $q ) {
 		$ts  = isset( $q['ffwb_ts'] ) && is_scalar( $q['ffwb_ts'] ) ? (string) $q['ffwb_ts'] : '';
 		$sig = isset( $q['ffwb_tsig'] ) && is_scalar( $q['ffwb_tsig'] ) ? (string) $q['ffwb_tsig'] : '';
 		if ( ! preg_match( '/^\d{1,12}$/D', $ts ) || ! hash_equals( self::signatur( 'ts|' . $ts ), $sig ) ) {
@@ -188,25 +323,44 @@ class FFWB_Formular {
 	 * Widerruf annehmen: prüfen, speichern, Kern, Action.
 	 *
 	 * @param array $q Rohdaten.
-	 * @return array ok (bool), fehler (Feld => Meldung), email, id.
+	 * @return array ok (bool), fehler (Feld => Meldung), email, id, gesendet (bool), flut (bool), doppelt (bool).
 	 */
 	public static function annehmen( $q ) {
-		if ( FFWB_Plugin::still() || 'eigen' !== FFWB_Settings::get( 'formular' ) ) {
-			return array(
-				'ok'     => false,
-				'fehler' => array(),
-				'email'  => '',
-				'id'     => 0,
-			);
+		$nein = array(
+			'ok'       => false,
+			'fehler'   => array(),
+			'email'    => '',
+			'id'       => 0,
+			'gesendet' => false,
+			'flut'     => false,
+			'doppelt'  => false,
+		);
+		if ( FFWB_Plugin::still() || 'eigen' !== self::art() ) {
+			return $nein;
 		}
 		$w      = self::werte( $q );
 		$fehler = self::pruefen( $w );
 		if ( $fehler ) {
+			$nein['fehler'] = $fehler;
+			return $nein;
+		}
+		// Flut von derselben Verbindung: nichts speichern, Besucher*in soll per E-Mail widerrufen.
+		if ( FFWB_Kern::flut() ) {
+			$nein['flut'] = true;
+			return $nein;
+		}
+		// Doppelt abgeschickt (Doppelklick, Neu laden): dieselben Angaben 15 Minuten lang nur einmal.
+		$hash = hash( 'sha256', strtolower( implode( "\x1f", $w ) ) );
+		if ( FFWB_Kern::zaehlen( 'doppelt|' . $hash, 15 * MINUTE_IN_SECONDS ) > 1 ) {
+			$vorher = get_transient( 'ffwb_doppelt_' . substr( $hash, 0, 32 ) );
 			return array(
-				'ok'     => false,
-				'fehler' => $fehler,
-				'email'  => '',
-				'id'     => 0,
+				'ok'       => true,
+				'fehler'   => array(),
+				'email'    => $w['email'],
+				'id'       => is_array( $vorher ) ? (int) $vorher['id'] : 0,
+				'gesendet' => is_array( $vorher ) ? ! empty( $vorher['gesendet'] ) : true,
+				'flut'     => false,
+				'doppelt'  => true,
 			);
 		}
 		$spam = self::ist_spam( $q );
@@ -229,9 +383,18 @@ class FFWB_Formular {
 				'vertrag'  => $w['vertrag'],
 				'datum'    => $w['datum'],
 				'spam'     => $spam,
+				'pruefen'  => self::zeit_pruefen( $q ),
 			)
 		);
 		FFWB_Eintraege::ergebnis( $id, $erg['gesendet'], $erg['gebremst'] );
+		set_transient(
+			'ffwb_doppelt_' . substr( $hash, 0, 32 ),
+			array(
+				'id'       => (int) $id,
+				'gesendet' => (bool) $erg['gesendet'],
+			),
+			15 * MINUTE_IN_SECONDS
+		);
 		if ( ! $spam ) {
 			$eintrag = $id ? FFWB_Eintraege::holen( $id ) : null;
 			if ( ! $eintrag ) {
@@ -248,10 +411,13 @@ class FFWB_Formular {
 			do_action( 'ffwb_nach_widerruf', $eintrag, 'eigen' );
 		}
 		return array(
-			'ok'     => true,
-			'fehler' => array(),
-			'email'  => $w['email'],
-			'id'     => $id,
+			'ok'       => true,
+			'fehler'   => array(),
+			'email'    => $w['email'],
+			'id'       => $id,
+			'gesendet' => (bool) $erg['gesendet'],
+			'flut'     => false,
+			'doppelt'  => false,
 		);
 	}
 
@@ -278,10 +444,23 @@ class FFWB_Formular {
 	 */
 	public static function rest( $request ) {
 		$q = $request->get_params();
-		if ( FFWB_Plugin::still() || 'eigen' !== FFWB_Settings::get( 'formular' ) || empty( $q['ffwb_zwei_schritte'] ) ) {
+		if ( FFWB_Plugin::still() || 'eigen' !== self::art() || empty( $q['ffwb_zwei_schritte'] ) ) {
 			return new WP_REST_Response( array( 'ok' => false ), 400 );
 		}
 		$erg = self::annehmen( is_array( $q ) ? $q : array() );
+		if ( $erg['flut'] ) {
+			$res = new WP_REST_Response(
+				array(
+					'ok'      => false,
+					'flut'    => true,
+					'meldung' => self::flut_html(),
+				),
+				429
+			);
+			$res->header( 'Retry-After', (string) HOUR_IN_SECONDS );
+			$res->header( 'Cache-Control', 'no-store' );
+			return $res;
+		}
 		if ( ! $erg['ok'] ) {
 			return new WP_REST_Response(
 				array(
@@ -294,7 +473,7 @@ class FFWB_Formular {
 		$res = new WP_REST_Response(
 			array(
 				'ok'    => true,
-				'danke' => FFWB_Texte::danke( $erg['email'] ),
+				'danke' => FFWB_Texte::danke( $erg['email'], $erg['gesendet'] ),
 			),
 			200
 		);
@@ -307,27 +486,43 @@ class FFWB_Formular {
 	 */
 	public static function admin_post() {
 		// Öffentliches Formular ohne Anmeldung, kein Nonce (Seitencache). Schutz: Signatur über die Angaben
-		// aus Schritt 2, Fallenfeld, Mindestzeit, Bremse.
-		$q      = wp_unslash( $_POST ); // phpcs:ignore WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
-		$q      = is_array( $q ) ? $q : array();
+		// aus Schritt 2 (ohne JavaScript) oder die Bestätigung im Browser (Skript, wenn REST gesperrt ist),
+		// dazu Fallenfeld, Zeitstempel, Bremse und Flut-Sperre.
+		$q       = wp_unslash( $_POST ); // phpcs:ignore WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		$q       = is_array( $q ) ? $q : array();
 		$zurueck = isset( $q['ffwb_zurueck'] ) && is_string( $q['ffwb_zurueck'] ) ? esc_url_raw( $q['ffwb_zurueck'] ) : '';
 		$zurueck = wp_validate_redirect( $zurueck, home_url( '/' ) );
 		$zurueck = remove_query_arg( array( 'ffwb_ok', 'ffwb_fehler' ), $zurueck );
+		if ( ! headers_sent() ) {
+			header( 'Referrer-Policy: no-referrer' );
+		}
 
 		$w   = self::werte( $q );
 		$ts  = isset( $q['ffwb_ts'] ) && is_scalar( $q['ffwb_ts'] ) ? (string) $q['ffwb_ts'] : '';
 		$sig = isset( $q['ffwb_sig'] ) && is_scalar( $q['ffwb_sig'] ) ? (string) $q['ffwb_sig'] : '';
-		if ( ! hash_equals( self::signatur_angaben( $w, $ts ), $sig ) ) {
+		$js  = ! empty( $q['ffwb_zwei_schritte'] );
+		if ( ! $js && ! hash_equals( self::signatur_angaben( $w, $ts ), $sig ) ) {
 			wp_safe_redirect( add_query_arg( 'ffwb_fehler', '1', $zurueck ) . '#ffwb-formular', 303 );
 			exit;
 		}
 		$erg = self::annehmen( $q );
+		if ( $erg['flut'] ) {
+			wp_safe_redirect( add_query_arg( 'ffwb_fehler', 'flut', $zurueck ) . '#ffwb-formular', 303 );
+			exit;
+		}
 		if ( ! $erg['ok'] ) {
 			wp_safe_redirect( add_query_arg( 'ffwb_fehler', '1', $zurueck ) . '#ffwb-formular', 303 );
 			exit;
 		}
 		$token = strtolower( wp_generate_password( 20, false, false ) );
-		set_transient( 'ffwb_danke_' . $token, $erg['email'], 15 * MINUTE_IN_SECONDS );
+		set_transient(
+			'ffwb_danke_' . $token,
+			array(
+				'email'    => $erg['email'],
+				'gesendet' => $erg['gesendet'],
+			),
+			15 * MINUTE_IN_SECONDS
+		);
 		wp_safe_redirect( add_query_arg( 'ffwb_ok', $token, $zurueck ) . '#ffwb-danke', 303 );
 		exit;
 	}
@@ -353,11 +548,11 @@ class FFWB_Formular {
 	 * Stylesheets und Skript früh laden, wenn die Seite das Formular enthält.
 	 */
 	public static function assets_frueh() {
-		if ( FFWB_Plugin::still() || 'eigen' !== FFWB_Settings::get( 'formular' ) || ! is_singular() ) {
+		if ( FFWB_Plugin::still() || 'eigen' !== self::art() || ! is_singular() ) {
 			return;
 		}
 		$p = get_post();
-		if ( $p && ( has_shortcode( $p->post_content, self::SHORTCODE ) || ( function_exists( 'has_block' ) && has_block( 'fines-finest/widerrufsbutton', $p ) ) || is_page( FFWB_Settings::get( 'seite_slug' ) ) ) ) {
+		if ( $p && ( has_shortcode( $p->post_content, self::SHORTCODE ) || ( function_exists( 'has_block' ) && has_block( 'fines-finest/widerrufsbutton', $p ) ) || FFWB_Fuss::ist_seite() ) ) {
 			self::assets();
 		}
 	}
@@ -400,13 +595,11 @@ class FFWB_Formular {
 		if ( FFWB_Plugin::still() ) {
 			return self::hinweis_redaktion( __( 'Widerrufsbutton: The WPCode snippet is still running. Switch it off, then the plugin takes over.', 'fines-finest-widerrufsbutton' ) );
 		}
-		if ( 'fluent' === FFWB_Settings::get( 'formular' ) ) {
-			$fid = (int) FFWB_Settings::get( 'formular_id' );
-			if ( $fid > 0 && shortcode_exists( 'fluentform' ) ) {
-				return do_shortcode( '[fluentform id="' . $fid . '"]' );
-			}
-			return self::hinweis_redaktion( __( 'Widerrufsbutton: The form is set to Fluent Forms, but Fluent Forms is not active or no form number is set.', 'fines-finest-widerrufsbutton' ) );
+		if ( 'fluent' === self::art() ) {
+			return do_shortcode( '[fluentform id="' . (int) FFWB_Settings::get( 'formular_id' ) . '"]' );
 		}
+		// Fluent Forms gewählt, läuft aber nicht: das eigene Formular springt ein.
+		$ersatz = self::ersatz() ? self::hinweis_redaktion( __( 'Widerrufsbutton: Fluent Forms is switched off or the form is missing. Visitors see the plugin\'s own form instead, so they can still withdraw.', 'fines-finest-widerrufsbutton' ) ) : '';
 
 		self::assets();
 		++self::$nr;
@@ -416,11 +609,14 @@ class FFWB_Formular {
 			return self::huelle( '<div class="ffwb-fehlerkasten" role="alert">' . self::server_fehler_html() . '</div>' . self::hinweis_redaktion( __( 'Widerrufsbutton: The database table is missing. Open the plugin settings for details.', 'fines-finest-widerrufsbutton' ) ) );
 		}
 
-		// Ergebnis nach der Weiterleitung (ohne JavaScript). Der Schlüssel in der Adresse enthält keine Personendaten.
+		// Ergebnis nach der Weiterleitung (ohne JavaScript). Der Schlüssel in der Adresse enthält keine
+		// Personendaten und gilt nur einmal (danke_laden() löscht ihn).
 		$ok = isset( $_GET['ffwb_ok'] ) ? sanitize_key( wp_unslash( $_GET['ffwb_ok'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		if ( '' !== $ok ) {
-			$mail = get_transient( 'ffwb_danke_' . $ok );
-			return self::huelle( self::danke_html( is_string( $mail ) ? $mail : '' ) );
+			if ( null === self::$danke ) {
+				self::danke_laden();
+			}
+			return self::huelle( self::danke_html( (string) self::$danke['email'], ! empty( self::$danke['gesendet'] ) ) );
 		}
 
 		$schritt = isset( $_POST['ffwb_schritt'] ) ? sanitize_key( wp_unslash( $_POST['ffwb_schritt'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing
@@ -435,11 +631,11 @@ class FFWB_Formular {
 		if ( '1' === $schritt ) {
 			$fehler = self::pruefen( $w );
 			if ( ! $fehler ) {
-				return self::huelle( self::schritt2_html( $p, $w, $q ) );
+				return $ersatz . self::huelle( self::schritt2_html( $p, $w, $q ) );
 			}
 		}
-		$server = isset( $_GET['ffwb_fehler'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		return self::huelle( self::schritt1_html( $p, $w, $fehler, $server, $q ) );
+		$server = isset( $_GET['ffwb_fehler'] ) ? sanitize_key( wp_unslash( $_GET['ffwb_fehler'] ) ) : false; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		return $ersatz . self::huelle( self::schritt1_html( $p, $w, $fehler, $server, $q ) );
 	}
 
 	/**
@@ -458,8 +654,13 @@ class FFWB_Formular {
 		$t   = FFWB_Texte::formular();
 		$cfg = array(
 			'rest'     => esc_url_raw( rest_url( self::REST_NS . '/widerruf' ) ),
+			'post'     => esc_url_raw( admin_url( 'admin-post.php' ) ),
+			'seite'    => esc_url_raw( self::seiten_url() ),
 			'postfach' => $c['postfach'],
 			'texte'    => array(
+				'senden'       => $t['senden'],
+				'f_flut'       => $t['f_flut'],
+				'f_mail_idn'   => $t['f_mail_idn'],
 				'f_vorname'    => $t['f_vorname'],
 				'f_nachname'   => $t['f_nachname'],
 				'f_email'      => $t['f_email'],
@@ -477,21 +678,33 @@ class FFWB_Formular {
 	/**
 	 * Fehlermeldung bei Serverfehler mit Mail-Link.
 	 *
+	 * @param string $schluessel Text: f_server (Angaben noch da) oder f_server_neu (nach der Weiterleitung).
 	 * @return string
 	 */
-	protected static function server_fehler_html() {
+	protected static function server_fehler_html( $schluessel = 'f_server' ) {
 		$pf = (string) FFWB_Settings::get( 'postfach' );
-		return '<p>' . esc_html( FFWB_Texte::t( 'f_server' ) ) . ' <a href="mailto:' . esc_attr( $pf ) . '">' . esc_html( $pf ) . '</a>. ' . esc_html( FFWB_Texte::t( 'f_server2' ) ) . '</p>';
+		return '<p>' . esc_html( FFWB_Texte::t( $schluessel ) ) . ' <a href="mailto:' . esc_attr( $pf ) . '">' . esc_html( $pf ) . '</a>. ' . esc_html( FFWB_Texte::t( 'f_server2' ) ) . '</p>';
+	}
+
+	/**
+	 * Meldung bei einer Flut von derselben Verbindung, mit Mail-Link.
+	 *
+	 * @return string
+	 */
+	public static function flut_html() {
+		$pf = (string) FFWB_Settings::get( 'postfach' );
+		return '<p>' . esc_html( FFWB_Texte::t( 'f_flut' ) ) . ' <a href="mailto:' . esc_attr( $pf ) . '">' . esc_html( $pf ) . '</a>. ' . esc_html( FFWB_Texte::t( 'f_server2' ) ) . '</p>';
 	}
 
 	/**
 	 * Danke-Meldung.
 	 *
-	 * @param string $email Adresse oder leer.
+	 * @param string $email    Adresse oder leer.
+	 * @param bool   $gesendet Ging die Bestätigung automatisch raus.
 	 * @return string
 	 */
-	public static function danke_html( $email ) {
-		return '<div class="ffwb-danke" id="ffwb-danke" role="status" tabindex="-1">' . wp_kses_post( FFWB_Texte::danke( $email ) ) . '</div>';
+	public static function danke_html( $email, $gesendet = true ) {
+		return '<div class="ffwb-danke" id="ffwb-danke" role="status" tabindex="-1">' . wp_kses_post( FFWB_Texte::danke( $email, $gesendet ) ) . '</div>';
 	}
 
 	/**
@@ -545,10 +758,12 @@ class FFWB_Formular {
 	 * @return string
 	 */
 	protected static function schutzfelder( $p, $q ) {
-		$ts = isset( $q['ffwb_ts'] ) && is_scalar( $q['ffwb_ts'] ) && preg_match( '/^\d{1,12}$/D', (string) $q['ffwb_ts'] ) ? (string) $q['ffwb_ts'] : (string) FFWB_Kern::now();
+		// Zeitstempel aus Schritt 1 nur mit gültiger Signatur übernehmen, sonst neu setzen und neu signieren.
+		$ts = self::ts_gueltig( $q );
+		$ts = '' !== $ts ? $ts : (string) FFWB_Kern::now();
 		return '<div class="ffwb-falle" aria-hidden="true" style="position:absolute;left:-10000px;top:auto;width:1px;height:1px;overflow:hidden;">'
-			. '<label for="' . esc_attr( $p ) . '-website">Website</label>'
-			. '<input type="text" id="' . esc_attr( $p ) . '-website" name="ffwb_website" value="" tabindex="-1" autocomplete="off">'
+			. '<label for="' . esc_attr( $p ) . '-zusatz">Bitte leer lassen</label>'
+			. '<input type="text" id="' . esc_attr( $p ) . '-zusatz" name="' . esc_attr( self::FALLE ) . '" value="" tabindex="-1" autocomplete="off">'
 			. '</div>'
 			. '<input type="hidden" name="ffwb_ts" value="' . esc_attr( $ts ) . '">'
 			. '<input type="hidden" name="ffwb_tsig" value="' . esc_attr( self::signatur( 'ts|' . $ts ) ) . '">';
@@ -589,15 +804,17 @@ class FFWB_Formular {
 	 * @param string $p      Präfix.
 	 * @param array  $w      Werte.
 	 * @param array  $fehler Fehler je Feld.
-	 * @param bool   $server Serverfehler aus der Weiterleitung.
-	 * @param array  $q      Rohdaten.
+	 * @param string|bool $server Fehler aus der Weiterleitung: flut, sonst Serverfehler. false: keiner.
+	 * @param array       $q      Rohdaten.
 	 * @return string
 	 */
 	protected static function schritt1_html( $p, $w, $fehler, $server, $q ) {
-		$t     = FFWB_Texte::formular();
+		$t      = FFWB_Texte::formular();
 		$kasten = '';
-		if ( $server ) {
-			$kasten = self::server_fehler_html();
+		if ( 'flut' === $server ) {
+			$kasten = self::flut_html();
+		} elseif ( false !== $server ) {
+			$kasten = self::server_fehler_html( 'f_server_neu' );
 		} elseif ( $fehler ) {
 			$kasten = '<p>' . esc_html( $t['f_felder'] ) . '</p>';
 		}
@@ -703,7 +920,8 @@ class FFWB_Formular {
 	 */
 	protected static function schritt2_html( $p, $w, $q ) {
 		$t    = FFWB_Texte::formular();
-		$ts   = isset( $q['ffwb_ts'] ) && is_scalar( $q['ffwb_ts'] ) && preg_match( '/^\d{1,12}$/D', (string) $q['ffwb_ts'] ) ? (string) $q['ffwb_ts'] : (string) FFWB_Kern::now();
+		$ts   = self::ts_gueltig( $q );
+		$ts   = '' !== $ts ? $ts : (string) FFWB_Kern::now();
 		$url  = self::seiten_url();
 		$out  = '<form class="ffwb-form" method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
 		$out .= '<div class="ffwb-schritt2" id="' . esc_attr( $p ) . '-schritt2" role="region" aria-labelledby="' . esc_attr( $p ) . '-s2titel" tabindex="-1">';
@@ -715,10 +933,9 @@ class FFWB_Formular {
 		foreach ( $w as $k => $v ) {
 			$out .= '<input type="hidden" name="ffwb_' . esc_attr( $k ) . '" value="' . esc_attr( $v ) . '">';
 		}
-		$hp   = isset( $q['ffwb_website'] ) && is_scalar( $q['ffwb_website'] ) ? (string) $q['ffwb_website'] : '';
-		$out .= '<input type="hidden" name="ffwb_website" value="' . esc_attr( $hp ) . '">';
+		$out .= '<input type="hidden" name="' . esc_attr( self::FALLE ) . '" value="' . esc_attr( self::ist_spam( $q ) ? '1' : '' ) . '">';
 		$out .= '<input type="hidden" name="ffwb_ts" value="' . esc_attr( $ts ) . '">';
-		$out .= '<input type="hidden" name="ffwb_tsig" value="' . esc_attr( isset( $q['ffwb_tsig'] ) && is_scalar( $q['ffwb_tsig'] ) ? (string) $q['ffwb_tsig'] : '' ) . '">';
+		$out .= '<input type="hidden" name="ffwb_tsig" value="' . esc_attr( self::signatur( 'ts|' . $ts ) ) . '">';
 		$out .= '<input type="hidden" name="ffwb_sig" value="' . esc_attr( self::signatur_angaben( $w, $ts ) ) . '">';
 		$out .= '<input type="hidden" name="ffwb_zurueck" value="' . esc_url( $url ) . '">';
 		$out .= '<input type="hidden" name="action" value="ffwb_widerruf">';

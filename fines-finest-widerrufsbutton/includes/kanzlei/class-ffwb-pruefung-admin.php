@@ -141,8 +141,7 @@ class FFWB_Pruefung_Admin {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return;
 		}
-		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		if ( FFWB_Admin::SLUG !== $page ) {
+		if ( ! FFWB_Admin::is_plugin_page() ) {
 			return;
 		}
 		$n = FFWB_Pruefung::zaehlen();
@@ -270,7 +269,8 @@ class FFWB_Pruefung_Admin {
 			echo '<td data-label="' . esc_attr__( 'Checksum', 'fines-finest-widerrufsbutton' ) . '"><code title="' . esc_attr( $a['hash'] ) . '">' . esc_html( substr( $a['hash'], 0, 12 ) ) . '</code></td></tr>';
 		}
 		echo '</tbody></table>';
-		echo '<p class="description">' . esc_html__( 'Click a text block to view the text, copy it and see all versions.', 'fines-finest-widerrufsbutton' ) . '</p></div>';
+		echo '<p class="description">' . esc_html__( 'Click a text block to view the text, copy it and see all versions.', 'fines-finest-widerrufsbutton' ) . '</p>';
+		echo '<p class="description ffwb-pruefsumme-hilfe">' . esc_html__( 'Checksum: a kind of fingerprint of the text. If a single letter changes, the checksum changes too.', 'fines-finest-widerrufsbutton' ) . '</p></div>';
 	}
 
 	/**
@@ -311,10 +311,10 @@ class FFWB_Pruefung_Admin {
 		echo '<p><label for="ffwb-stelle-wahl"><strong>' . esc_html__( 'Who checks the texts?', 'fines-finest-widerrufsbutton' ) . '</strong></label><br>';
 		echo '<select id="ffwb-stelle-wahl" name="ffwb_stelle">';
 		foreach ( $stellen as $id => $st ) {
-			echo '<option value="' . esc_attr( $id ) . '"' . selected( $id, $wahl, false ) . '>' . esc_html( $st->name() ) . '</option>';
+			echo '<option value="' . esc_attr( $id ) . '"' . selected( $id, $wahl, false ) . '>' . esc_html( FFWB_Pruefung::stelle_name( $st ) ) . '</option>';
 		}
 		echo '</select></p>';
-		echo '<p class="description">' . esc_html( $s->beschreibung() ) . '</p>';
+		echo '<p class="description">' . esc_html( FFWB_Pruefung::stelle_beschreibung( $s ) ) . '</p>';
 
 		$felder = FFWB_Pruefung::felder( $s );
 		if ( $felder ) {
@@ -365,7 +365,7 @@ class FFWB_Pruefung_Admin {
 			} else {
 				echo '<p><label><input type="checkbox" name="ffwb_zustimmung_ok" value="1" required> ';
 				/* translators: %s: name of the review service */
-				echo esc_html( sprintf( __( 'I agree that this website sends the review package to %s: the legal texts and the settings listed in it. I have a contract or a data processing agreement with the law firm that covers this transfer. The package contains no data of people who withdrew.', 'fines-finest-widerrufsbutton' ), $s->name() ) );
+				echo esc_html( sprintf( __( 'I agree that this website sends the review package to %s: the legal texts and the settings listed in it. I have a contract or a data processing agreement with the law firm that covers this transfer. The package contains no data of people who withdrew.', 'fines-finest-widerrufsbutton' ), FFWB_Pruefung::stelle_name( $s ) ) );
 				echo '</label></p><input type="hidden" name="ffwb_zustimmung" value="an">';
 				submit_button( __( 'Give consent', 'fines-finest-widerrufsbutton' ), 'secondary', 'ffwb-zustimmung-an', false );
 			}

@@ -31,9 +31,17 @@ function beobachten( page, wo ) {
 const SEITE = BASIS + '/?pagename=vertrag-widerrufen';
 const warte = ( ms ) => new Promise( ( r ) => setTimeout( r, ms ) );
 
-async function axe( page, name ) {
-	const r = await new AxeBuilder( { page } ).include( '.ffwb' ).withTags( [ 'wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa' ] ).analyze();
-	pruef( 0 === r.violations.length, 'axe ' + name, r.violations.map( ( v ) => v.id + ':' + v.nodes.length ).join( ', ' ) );
+async function axe( page, name, bereich = '.ffwb' ) {
+	const alt = page.viewportSize();
+	for ( const w of [ 390, 1280 ] ) {
+		await page.setViewportSize( { width: w, height: 900 } );
+		await warte( 100 );
+		const r = await new AxeBuilder( { page } ).include( bereich ).withTags( [ 'wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa' ] ).analyze();
+		pruef( 0 === r.violations.length, 'axe ' + name + ' bei ' + w, r.violations.map( ( v ) => v.id + ':' + v.nodes.length ).join( ', ' ) );
+	}
+	if ( alt ) {
+		await page.setViewportSize( alt );
+	}
 }
 
 async function breiten( page, name ) {
@@ -139,6 +147,12 @@ const stempel = Date.now().toString( 36 );
 	pruef( url.includes( 'ffwb_ok=' ) && ! url.includes( 'beispiel-kundin' ) && ! url.includes( 'Otto' ), 'Ohne JS: Weiterleitung ohne Personendaten', url );
 	pruef( ( await page.textContent( '#ffwb-danke' ) ).includes( 'nojs-' + stempel ), 'Ohne JS: Danke' );
 	await breiten( page, 'Ohne JS Danke' );
+	// S7: Der Schlüssel in der Adresse gilt nur einmal, die Seite geht in keinen Cache und gibt keine Herkunft weiter.
+	const zweit = await ctx.request.get( url );
+	const kopf = zweit.headers();
+	const text2 = await zweit.text();
+	pruef( ! text2.includes( 'nojs-' + stempel ), 'S7: zweiter Aufruf zeigt die Adresse nicht mehr' );
+	pruef( 'no-referrer' === kopf[ 'referrer-policy' ] && /no-cache|no-store/.test( kopf[ 'cache-control' ] || '' ), 'S7: Kopfzeilen ohne Cache und ohne Referrer', JSON.stringify( [ kopf[ 'referrer-policy' ], kopf[ 'cache-control' ] ] ) );
 	await ctx.close();
 }
 
@@ -165,6 +179,31 @@ const stempel = Date.now().toString( 36 );
 	await ctx.close();
 }
 
+// ---------------------------------------------------------------- F7: REST gesperrt, Formular schickt über admin-post.php
+{
+	const ctx = await browser.newContext( { viewport: { width: 390, height: 900 } } );
+	const page = await ctx.newPage();
+	// Keine Konsolenbeobachtung: Die 403 ist hier gewollt.
+	await page.route( /wp-json|rest_route=/, ( r ) => r.fulfill( { status: 403, contentType: 'application/json', body: '{"code":"rest_forbidden"}' } ) );
+	await page.goto( SEITE );
+	await page.fill( '[name="ffwb_vorname"]', 'Rita' );
+	await page.fill( '[name="ffwb_nachname"]', 'Rest' );
+	await page.fill( '[name="ffwb_email"]', 'rest-' + stempel + '@beispiel-kundin.example' );
+	await page.fill( '[name="ffwb_vertrag"]', 'Kurs Herbst' );
+	await page.click( '.ffwb-weiter' );
+	await warte( 3200 );
+	await page.click( '.ffwb-bestaetigen' );
+	// U13: Während des Sendens meldet das Formular „Wird gesendet …“ (aria-busy).
+	const busy = await page.evaluate( () => {
+		const h = document.querySelector( '.ffwb' );
+		return h && 'true' === h.getAttribute( 'aria-busy' );
+	} ).catch( () => true );
+	pruef( busy, 'U13: aria-busy beim Senden' );
+	await page.waitForSelector( '#ffwb-danke', { timeout: 15000 } );
+	pruef( ( await page.textContent( '#ffwb-danke' ) ).includes( 'rest-' + stempel ) && page.url().includes( 'ffwb_ok=' ), 'F7: REST gesperrt, Widerruf kommt trotzdem an', page.url() );
+	await ctx.close();
+}
+
 // ---------------------------------------------------------------- Redaktion
 {
 	const ctx = await browser.newContext();
@@ -176,8 +215,31 @@ const stempel = Date.now().toString( 36 );
 	for ( const tab of [ 'einrichtung', 'einstellungen', 'eintraege', 'status' ] ) {
 		const r = await page.goto( BASIS + '/wp-admin/admin.php?page=ffwb&tab=' + tab );
 		pruef( 200 === r.status() && await page.locator( '.ffwb-admin' ).count() === 1, 'Backend-Reiter ' + tab );
-		const ax = await new AxeBuilder( { page } ).include( '.ffwb-tab' ).withTags( [ 'wcag2a', 'wcag2aa', 'wcag21aa' ] ).analyze();
-		pruef( 0 === ax.violations.length, 'axe Backend ' + tab, ax.violations.map( ( v ) => v.id + ':' + v.nodes.length ).join( ', ' ) );
+		await axe( page, 'Backend ' + tab, '.ffwb-tab' );
+		await page.setViewportSize( { width: 390, height: 900 } );
+		await warte( 100 );
+		const r390 = await page.evaluate( () => {
+			const t = document.querySelector( '.ffwb-tab' );
+			return t ? [ t.scrollWidth, t.clientWidth ] : [ 0, 0 ];
+		} );
+		pruef( r390[ 0 ] <= r390[ 1 ] + 1, 'Backend ' + tab + ' ohne waagrechtes Scrollen bei 390', r390.join( '>' ) );
+		await page.setViewportSize( { width: 1280, height: 900 } );
+	}
+	// U8/S2/U13: Einträge mit Löschknöpfen, Spam-Knopf und Link zur Detailansicht.
+	await page.goto( BASIS + '/wp-admin/admin.php?page=ffwb&tab=eintraege' );
+	pruef( await page.locator( '.ffwb-eintraege td a[href*="eintrag="]' ).count() > 0, 'U13: Namen verlinkt' );
+	pruef( await page.locator( 'form input[name="action"][value="ffwb_loeschen"]' ).count() > 0, 'S2: Löschknöpfe vorhanden' );
+	// U13: Seite öffnen im Reiter Einrichtung.
+	await page.goto( BASIS + '/wp-admin/admin.php?page=ffwb&tab=einrichtung' );
+	pruef( 1 === await page.locator( '#ffwb-seite-oeffnen' ).count(), 'U13: Knopf Seite öffnen' );
+	const kopie = page.locator( '.ffwb-kopieren' ).first();
+	if ( await kopie.count() ) {
+		await ctx.grantPermissions( [ 'clipboard-read', 'clipboard-write' ] );
+		await kopie.click();
+		await warte( 300 );
+		pruef( ( await page.locator( '.ffwb-kopiert' ).first().textContent() || '' ).trim().length > 0, 'U13: Kopierknopf meldet sich' );
+	} else {
+		pruef( false, 'U13: Kopierknopf vorhanden' );
 	}
 	// Einstellungen mit Fehler speichern: bleibt im Formular mit Hinweis.
 	await page.goto( BASIS + '/wp-admin/admin.php?page=ffwb&tab=einstellungen' );
@@ -195,6 +257,13 @@ const stempel = Date.now().toString( 36 );
 	const [ dl ] = await Promise.all( [ page.waitForEvent( 'download' ), page.click( '#ffwb-export' ) ] );
 	const csv = fs.readFileSync( await dl.path(), 'utf8' );
 	pruef( csv.includes( 'js-' + stempel ) && csv.includes( 'nojs-' + stempel ), 'CSV enthält beide Einträge' );
+	// S2: Eintrag einzeln löschen (mit Rückfrage).
+	page.on( 'dialog', ( d ) => d.accept() );
+	await page.goto( BASIS + '/wp-admin/admin.php?page=ffwb&tab=eintraege' );
+	const vorher = await page.locator( '.ffwb-eintraege tbody tr' ).count();
+	await page.locator( '.ffwb-eintraege tbody tr' ).last().locator( 'form button, form input[type=submit]' ).first().click();
+	await page.waitForLoadState();
+	pruef( page.url().includes( 'ffwb_meldung=geloescht' ) && await page.locator( '.ffwb-eintraege tbody tr' ).count() === vorher - 1, 'S2: Eintrag gelöscht mit Meldung', page.url() );
 	await ctx.close();
 }
 

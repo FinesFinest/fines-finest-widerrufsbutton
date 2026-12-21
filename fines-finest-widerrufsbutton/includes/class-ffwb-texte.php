@@ -161,7 +161,16 @@ class FFWB_Texte {
 			'f_server'   => $sie
 				? 'Ihr Widerruf ist noch nicht angekommen. Bitte prüfen Sie Ihre Angaben und klicken Sie noch einmal auf „Weiter“ und „Widerruf bestätigen“. Klappt es wieder nicht, schreiben Sie eine E-Mail an'
 				: 'Dein Widerruf ist noch nicht angekommen. Bitte prüf deine Angaben und klick noch einmal auf „Weiter“ und „Widerruf bestätigen“. Klappt es wieder nicht, schreib eine E-Mail an',
+			'f_server_neu' => $sie
+				? 'Ihr Widerruf ist noch nicht angekommen. Bitte tragen Sie Ihre Angaben noch einmal ein und klicken Sie auf „Weiter“ und „Widerruf bestätigen“. Klappt es wieder nicht, schreiben Sie eine E-Mail an'
+				: 'Dein Widerruf ist noch nicht angekommen. Bitte trag deine Angaben noch einmal ein und klick auf „Weiter“ und „Widerruf bestätigen“. Klappt es wieder nicht, schreib eine E-Mail an',
 			'f_server2'  => 'Auch eine E-Mail reicht als Widerruf.',
+			'f_flut'     => $sie
+				? 'Von Ihrem Anschluss kamen gerade sehr viele Widerrufe. Darum nimmt das Formular im Moment keinen weiteren an. Bitte schicken Sie Ihren Widerruf per E-Mail an'
+				: 'Von deinem Anschluss kamen gerade sehr viele Widerrufe. Darum nimmt das Formular im Moment keinen weiteren an. Bitte schick deinen Widerruf per E-Mail an',
+			'f_mail_idn' => $sie
+				? 'Diese E-Mail-Adresse enthält Umlaute im Teil nach dem @. Das kann das Formular hier nicht verarbeiten. Bitte nehmen Sie eine andere Adresse oder schreiben Sie Ihren Widerruf per E-Mail.'
+				: 'Diese E-Mail-Adresse enthält Umlaute im Teil nach dem @. Das kann das Formular hier nicht verarbeiten. Bitte nimm eine andere Adresse oder schreib deinen Widerruf per E-Mail.',
 			'f_felder'   => $sie ? 'Bitte prüfen Sie die markierten Felder.' : 'Bitte prüf die markierten Felder.',
 		);
 		return isset( $t[ $k ] ) ? $t[ $k ] : '';
@@ -210,6 +219,10 @@ class FFWB_Texte {
 			'f_felder'     => self::t( 'f_felder' ),
 			'f_server'     => self::t( 'f_server' ),
 			'f_server2'    => self::t( 'f_server2' ),
+			'f_server_neu' => self::t( 'f_server_neu' ),
+			'f_flut'       => self::t( 'f_flut' ),
+			'f_mail_idn'   => self::t( 'f_mail_idn' ),
+			'senden'       => 'Wird gesendet …',
 		);
 	}
 
@@ -226,14 +239,25 @@ class FFWB_Texte {
 	/**
 	 * Meldung nach dem Absenden (HTML). Ohne Adresse heißt es „an die angegebene Adresse“.
 	 *
-	 * @param string $email Adresse der Person oder leer.
+	 * @param string $email    Adresse der Person oder leer.
+	 * @param bool   $gesendet Ging die Eingangsbestätigung automatisch raus.
 	 * @return string
 	 */
-	public static function danke( $email ) {
+	public static function danke( $email, $gesendet = true ) {
 		$sie = self::sie();
+		$wir = self::wir();
 		$pf  = (string) FFWB_Settings::get( 'postfach' );
-		$an  = '' !== $email ? esc_html( $email ) : ( $sie ? 'die angegebene Adresse' : 'die angegebene Adresse' );
-		$ml  = '' !== $pf ? '<a href="mailto:' . esc_attr( $pf ) . '">' . esc_html( $pf ) . '</a>' : 'uns';
+		$an  = '' !== $email ? esc_html( $email ) : 'die angegebene Adresse';
+		$ml  = '' !== $pf ? '<a href="mailto:' . esc_attr( $pf ) . '">' . esc_html( $pf ) . '</a>' : 'die E-Mail-Adresse im Impressum';
+		if ( ! $gesendet ) {
+			// Keine automatische Bestätigung (Bremse, Versandfehler, Prüfung): Sie kommt von Hand.
+			return '<p><strong>' . ( $sie ? 'Ihr' : 'Dein' ) . ' Widerruf ist angekommen.</strong></p><p>'
+				. 'Die Eingangsbestätigung mit Datum und Uhrzeit ' . ( $wir ? 'schicken wir' : 'schicke ich' ) . ' ' . ( $sie ? 'Ihnen' : 'dir' ) . ' von Hand an ' . $an . '. Das kann etwas dauern. '
+				. ( $sie
+					? 'Sie müssen nichts noch einmal abschicken. Haben Sie Fragen, schreiben Sie an ' . $ml . '.'
+					: 'Du musst nichts noch einmal abschicken. Hast du Fragen, schreib an ' . $ml . '.' )
+				. '</p>';
+		}
 		return '<p><strong>' . ( $sie ? 'Ihr' : 'Dein' ) . ' Widerruf ist eingegangen.</strong></p><p>'
 			. 'Die Eingangsbestätigung mit Datum und Uhrzeit geht an ' . $an . '. Sie kommt meist innerhalb weniger Minuten. '
 			. ( $sie
@@ -495,10 +519,15 @@ class FFWB_Texte {
 	 * @param array $zeilen Zeilen „- Eintrag #…“.
 	 * @param bool  $fluent Gibt es Einträge aus Fluent Forms.
 	 * @param bool  $eigen  Gibt es Einträge aus dem eigenen Formular.
+	 * @param int   $mehr   Weitere offene Einträge über der Grenze von 500.
 	 * @return array betreff, text.
 	 */
-	public static function sammelbericht( $zeilen, $fluent, $eigen ) {
+	public static function sammelbericht( $zeilen, $fluent, $eigen, $mehr = 0 ) {
 		$n   = count( $zeilen );
+		if ( $mehr > 0 ) {
+			$zeilen[] = '';
+			$zeilen[] = 'Mehr als 500 Widerrufe sind offen. ' . (int) $mehr . ' weitere stehen nicht in dieser Liste. Du findest sie in den Einträgen.';
+		}
 		$wo  = array();
 		if ( $eigen ) {
 			$wo[] = self::wo_eintraege( 'eigen' );
@@ -508,7 +537,7 @@ class FFWB_Texte {
 		}
 		return array(
 			'betreff' => 'Achtung: ' . $n . ' Widerrufe ohne Eingangsbestätigung (Sammelbericht)',
-			'text'    => 'Diese ' . $n . " Widerrufe haben keine automatische Eingangsbestätigung bekommen und wurden nicht einzeln gemeldet (zu viele in kurzer Zeit, vermutlich Missbrauch des Formulars, oder als Spam markiert):\n\n" . implode( "\n", $zeilen )
+			'text'    => 'Diese ' . $n . " Widerrufe haben keine automatische Eingangsbestätigung bekommen und wurden nicht einzeln gemeldet (zu viele in kurzer Zeit, ungewöhnlich schnell abgeschickt oder als Spam markiert):\n\n" . implode( "\n", $zeilen )
 				. "\n\nBitte noch heute jeden Eintrag ansehen und echten Personen den Eingang von Hand bestätigen (Inhalt der Erklärung, Datum und Uhrzeit des Eingangs). " . implode( '. ', $wo ) . '.',
 		);
 	}
@@ -519,6 +548,14 @@ class FFWB_Texte {
 	 * @return string
 	 */
 	public static function seiten_adresse() {
+		// Die echte Adresse der Seite, falls es sie schon gibt (auch nach einer Umbenennung).
+		$p = FFWB_Fuss::seite();
+		if ( $p && 'publish' === $p->post_status ) {
+			$l = get_permalink( $p );
+			if ( is_string( $l ) && '' !== $l ) {
+				return $l;
+			}
+		}
 		return home_url( '/' . FFWB_Settings::get( 'seite_slug' ) . '/' );
 	}
 
@@ -540,7 +577,7 @@ class FFWB_Texte {
 	public static function muster_formular() {
 		$angebot = (array) FFWB_Settings::get( 'angebot' );
 		$waren   = in_array( 'waren', $angebot, true );
-		$an      = FFWB_Settings::get( 'vertragspartnerin' ) . ', ' . FFWB_Settings::brief_anschrift() . ', ' . FFWB_Settings::get( 'postfach' );
+		$an      = self::an_zeile();
 		$ueber   = $waren ? 'über den Kauf der folgenden Waren (*)/die Erbringung der folgenden Dienstleistung (*)' : 'über die Erbringung der folgenden Dienstleistung (*)';
 		$datum   = $waren ? 'Bestellt am (*)/erhalten am (*)' : 'Bestellt am (*)';
 		return "Muster-Widerrufsformular\n"
@@ -556,6 +593,31 @@ class FFWB_Texte {
 	}
 
 	/**
+	 * Empfängerzeile „An:“ im Muster-Widerrufsformular: Vertragspartnerin, Anschrift, Postfach.
+	 * Teile der Anschrift, die schon in der Vertragspartnerin stehen (Name, Firma), kommen nur einmal vor.
+	 *
+	 * @return string
+	 */
+	public static function an_zeile() {
+		$vp    = trim( (string) FFWB_Settings::get( 'vertragspartnerin' ) );
+		$teile = '' !== $vp ? array( $vp ) : array();
+		$schon = array_map( 'mb_strtolower', array_map( 'trim', explode( ',', $vp ) ) );
+		foreach ( explode( ',', FFWB_Settings::brief_anschrift() ) as $t ) {
+			$t = trim( $t );
+			if ( '' === $t || in_array( mb_strtolower( $t ), $schon, true ) || false !== mb_stripos( $vp, $t ) ) {
+				continue;
+			}
+			$teile[] = $t;
+			$schon[] = mb_strtolower( $t );
+		}
+		$pf = trim( (string) FFWB_Settings::get( 'postfach' ) );
+		if ( '' !== $pf ) {
+			$teile[] = $pf;
+		}
+		return implode( ', ', $teile );
+	}
+
+	/**
 	 * Absatz für die Datenschutzerklärung (Sie-Form).
 	 *
 	 * @return string
@@ -566,11 +628,14 @@ class FFWB_Texte {
 		$jahre  = FFWB_Plugin::loeschfrist_jahre();
 		$jahre  = $jahre > 0 ? $jahre : 3;
 		$uns    = $wir ? 'uns' : 'mich';
+		$bei    = $wir ? 'uns' : 'mir';
+		// Ob Fluent Forms die IP-Adresse speichert, hängt von dessen Einstellung ab. Der Satz folgt ihr.
+		$ip       = FFWB_Fluent::ip_aus() ? 'ohne Ihre IP-Adresse' : 'mit Ihrer IP-Adresse';
 		$speicher = $fluent
-			? 'Die Angaben werden in der Datenbank ' . ( $wir ? 'unserer' : 'meiner' ) . ' Website gespeichert (Formular-Plugin Fluent Forms, ohne Speicherung Ihrer IP-Adresse, mit Browser und Gerätetyp sowie der Seite, von der das Formular gesendet wurde) und per E-Mail an ' . $uns . ' weitergeleitet.'
+			? 'Die Angaben werden in der Datenbank ' . ( $wir ? 'unserer' : 'meiner' ) . ' Website gespeichert (Formular-Plugin Fluent Forms, ' . $ip . ', mit Browser und Gerätetyp sowie der Seite, von der das Formular gesendet wurde) und per E-Mail an ' . $uns . ' weitergeleitet.'
 			: 'Die Angaben werden in der Datenbank ' . ( $wir ? 'unserer' : 'meiner' ) . ' Website gespeichert, ohne Ihre IP-Adresse. Eine Kopie der Eingangsbestätigung geht per E-Mail an ' . $uns . '.';
-		return 'Widerruf über ' . ( $wir ? 'unsere' : 'meine' ) . ' Widerrufsfunktion. Haben Sie bei ' . $uns . ' online einen Vertrag geschlossen, können Sie ihn über die Seite „Vertrag widerrufen“ widerrufen. Dabei ' . ( $wir ? 'verarbeiten wir' : 'verarbeite ich' ) . ' Ihren Namen, Ihre E-Mail-Adresse, Ihre Angabe zum Vertrag, freiwillig das Datum ' . ( in_array( 'waren', (array) FFWB_Settings::get( 'angebot' ), true ) ? 'der Bestellung' : 'der Buchung' ) . ' sowie Datum und Uhrzeit des Eingangs. Zweck ist die Bearbeitung Ihres Widerrufs und die gesetzlich vorgeschriebene Eingangsbestätigung per E-Mail (§ 356a BGB). Rechtsgrundlage ist Art. 6 Abs. 1 lit. c DSGVO, für die Rückabwicklung des Vertrags Art. 6 Abs. 1 lit. b DSGVO. '
-			. $speicher . ' Die Eingangsbestätigung ' . ( $wir ? 'versenden wir' : 'versende ich' ) . ' über ' . ( $wir ? 'unser' : 'mein' ) . ' E-Mail-Postfach. Zum Schutz vor Missbrauch des Formulars ' . ( $wir ? 'zählen wir' : 'zähle ich' ) . ' die Absendungen kurzzeitig anhand eines verschlüsselten Prüfwerts (Hash) Ihrer IP-Adresse und Ihrer E-Mail-Adresse (höchstens ein Tag); Rechtsgrundlage ist ' . ( $wir ? 'unser' : 'mein' ) . ' berechtigtes Interesse an einem sicheren Betrieb (Art. 6 Abs. 1 lit. f DSGVO). Die Angaben zum Widerruf ' . ( $wir ? 'speichern wir' : 'speichere ich' ) . ', solange sie für die Abwicklung und als Nachweis gebraucht werden. Danach werden sie gelöscht, spätestens ' . self::zahlwort( $jahre ) . ' nach Ende des Jahres, in dem der Widerruf eingegangen ist.';
+		return 'Widerruf über ' . ( $wir ? 'unsere' : 'meine' ) . ' Widerrufsfunktion. Haben Sie bei ' . $bei . ' online einen Vertrag geschlossen, können Sie ihn über die Seite „Vertrag widerrufen“ widerrufen. Dabei ' . ( $wir ? 'verarbeiten wir' : 'verarbeite ich' ) . ' Ihren Namen, Ihre E-Mail-Adresse, Ihre Angabe zum Vertrag, freiwillig das Datum ' . ( in_array( 'waren', (array) FFWB_Settings::get( 'angebot' ), true ) ? 'der Bestellung' : 'der Buchung' ) . ' sowie Datum und Uhrzeit des Eingangs. Zweck ist die Bearbeitung Ihres Widerrufs und die gesetzlich vorgeschriebene Eingangsbestätigung per E-Mail (§ 356a BGB). Rechtsgrundlage ist Art. 6 Abs. 1 lit. c DSGVO, für die Rückabwicklung des Vertrags Art. 6 Abs. 1 lit. b DSGVO. '
+			. $speicher . ' Die Eingangsbestätigung ' . ( $wir ? 'versenden wir' : 'versende ich' ) . ' über ' . ( $wir ? 'unser' : 'mein' ) . ' E-Mail-Postfach. Zum Schutz vor Missbrauch des Formulars ' . ( $wir ? 'zählen wir' : 'zähle ich' ) . ' die Absendungen kurzzeitig anhand eines pseudonymisierten Prüfwerts (Hash) Ihrer IP-Adresse und Ihrer E-Mail-Adresse, aus dem sich die Adressen nicht zurückrechnen lassen (höchstens zwei Tage); Rechtsgrundlage ist ' . ( $wir ? 'unser' : 'mein' ) . ' berechtigtes Interesse an einem sicheren Betrieb (Art. 6 Abs. 1 lit. f DSGVO). Die Angaben zum Widerruf ' . ( $wir ? 'speichern wir' : 'speichere ich' ) . ', solange sie für die Abwicklung und als Nachweis gebraucht werden. Danach ' . ( $wir ? 'löschen wir' : 'lösche ich' ) . ' sie, spätestens ' . self::zahlwort( $jahre ) . ' nach Ende des Jahres, in dem der Widerruf eingegangen ist. Einträge, die das Formular als Spam erkennt, ' . ( $wir ? 'löschen wir' : 'lösche ich' ) . ' nach 30 Tagen.';
 	}
 
 	/**
@@ -604,8 +669,8 @@ class FFWB_Texte {
 				. '<h2 class="ffw-schritt" style="margin:0 0 10px">' . $e( $f['schritt2'] ) . '</h2>'
 				. '<p>Mit dem Knopf „Widerruf bestätigen“ ' . ( $sie ? 'schicken Sie' : 'schickst du' ) . ' diese Erklärung an ' . $an . ':</p>'
 				. '<p class="ffw-erklaerung">Hiermit widerrufe ich den von mir abgeschlossenen Vertrag.</p>'
-				. '<dl class="ffw-liste"><dt>Name</dt><dd data-ffw="name">–</dd><dt>E-Mail-Adresse</dt><dd data-ffw="email">–</dd>'
-				. '<dt>Vertrag</dt><dd data-ffw="vertrag">–</dd><dt>' . $e( FFWB_Settings::get( 'datum_label' ) ) . '</dt><dd data-ffw="buchungsdatum">–</dd></dl>'
+				. '<dl class="ffw-liste"><dt>Name</dt><dd data-ffw="name"></dd><dt>E-Mail-Adresse</dt><dd data-ffw="email"></dd>'
+				. '<dt>Vertrag</dt><dd data-ffw="vertrag"></dd><dt>' . $e( FFWB_Settings::get( 'datum_label' ) ) . '</dt><dd data-ffw="buchungsdatum"></dd></dl>'
 				. '<p>' . $e( $f['s2_aendern'] ) . '</p></div>',
 			'danke'     => '<div class="ffw-danke" role="status"><p><strong>' . ( $sie ? 'Ihr' : 'Dein' ) . ' Widerruf ist eingegangen.</strong></p><p>'
 				. 'Die Eingangsbestätigung mit Datum und Uhrzeit geht an {inputs.email}. Sie kommt meist innerhalb weniger Minuten. '

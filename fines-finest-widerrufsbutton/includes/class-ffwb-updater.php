@@ -23,6 +23,24 @@ class FFWB_Updater {
 	const ASSET      = 'fines-finest-widerrufsbutton.zip';
 	const CACHE      = 'ffwb_github_release';
 	const CACHE_TIME = 21600;
+	const FEHLER     = 'ffwb_github_fehler';
+	const PAKET      = 'https://github.com/FinesFinest/fines-finest-widerrufsbutton/releases/download/';
+
+	/**
+	 * Sind die Daten eines Releases glaubwürdig? Paket nur aus den Releases des eigenen Repositorys,
+	 * Version nur in der Form 1.2.3.
+	 *
+	 * @param mixed $r Release.
+	 * @return bool
+	 */
+	public static function gueltig( $r ) {
+		return is_array( $r )
+			&& isset( $r['version'], $r['package'] )
+			&& is_string( $r['version'] ) && is_string( $r['package'] )
+			&& 1 === preg_match( '/^\d+\.\d+\.\d+$/D', $r['version'] )
+			&& 0 === strpos( $r['package'], self::PAKET )
+			&& false === strpos( substr( $r['package'], strlen( self::PAKET ) ), '..' );
+	}
 
 	/**
 	 * Hooks.
@@ -127,7 +145,7 @@ class FFWB_Updater {
 			unset( $transient->response[ $file ] );
 		}
 		$r = get_site_transient( self::CACHE );
-		if ( ! is_array( $r ) || empty( $r['version'] ) || empty( $r['package'] ) || ! version_compare( $r['version'], FFWB_VERSION, '>' ) ) {
+		if ( ! self::gueltig( $r ) || ! version_compare( $r['version'], FFWB_VERSION, '>' ) ) {
 			return $transient;
 		}
 		if ( ! isset( $transient->response ) || ! is_array( $transient->response ) ) {
@@ -192,9 +210,30 @@ class FFWB_Updater {
 	 */
 	public static function latest_release( $force = false ) {
 		$cached = get_site_transient( self::CACHE );
-		if ( ! $force && is_array( $cached ) ) {
+		if ( ! $force && self::gueltig( $cached ) ) {
 			return $cached;
 		}
+		// Ging die letzte Abfrage schief, 30 Minuten nicht erneut fragen (GitHub-Grenze, langsame Seiten).
+		$fehler = get_site_transient( self::FEHLER );
+		if ( ! $force && is_string( $fehler ) && '' !== $fehler ) {
+			return new WP_Error( 'ffwb_github_pause', $fehler );
+		}
+		$r = self::abfragen();
+		if ( is_wp_error( $r ) ) {
+			set_site_transient( self::FEHLER, $r->get_error_message(), 30 * MINUTE_IN_SECONDS );
+			return $r;
+		}
+		delete_site_transient( self::FEHLER );
+		set_site_transient( self::CACHE, $r, self::CACHE_TIME );
+		return $r;
+	}
+
+	/**
+	 * GitHub fragen und die Antwort prüfen.
+	 *
+	 * @return array|WP_Error
+	 */
+	protected static function abfragen() {
 		$res = wp_remote_get(
 			'https://api.github.com/repos/' . self::REPO . '/releases/latest',
 			array(
@@ -233,7 +272,10 @@ class FFWB_Updater {
 			'notes'     => isset( $body['body'] ) ? (string) $body['body'] : '',
 			'published' => isset( $body['published_at'] ) ? (string) $body['published_at'] : '',
 		);
-		set_site_transient( self::CACHE, $r, self::CACHE_TIME );
+		if ( ! self::gueltig( $r ) ) {
+			/* translators: %s: release tag */
+			return new WP_Error( 'ffwb_github_ungueltig', sprintf( __( 'Release %s was ignored: the version number or the download address does not match the expected form.', 'fines-finest-widerrufsbutton' ), (string) $body['tag_name'] ) );
+		}
 		return $r;
 	}
 
@@ -262,10 +304,16 @@ class FFWB_Updater {
 	}
 
 	/**
-	 * Automatische Updates einmalig einschalten.
+	 * Automatische Updates einmalig einschalten. Nur bei der Aktivierung oder für Personen, die
+	 * Plugins aktualisieren dürfen.
+	 *
+	 * @param bool $aktivierung Aufruf aus der Aktivierung.
 	 */
-	public static function enable_auto_update_once() {
+	public static function enable_auto_update_once( $aktivierung = false ) {
 		if ( get_option( 'ffwb_auto_update_an' ) ) {
+			return;
+		}
+		if ( true !== $aktivierung && ! current_user_can( 'update_plugins' ) ) {
 			return;
 		}
 		$list = (array) get_site_option( 'auto_update_plugins', array() );
@@ -294,6 +342,7 @@ class FFWB_Updater {
 			wp_die( esc_html__( 'You are not allowed to do this.', 'fines-finest-widerrufsbutton' ), 403 );
 		}
 		delete_site_transient( self::CACHE );
+		delete_site_transient( self::FEHLER );
 		$r = self::latest_release( true );
 		if ( ! is_wp_error( $r ) ) {
 			$current = get_site_transient( 'update_plugins' );
@@ -321,8 +370,11 @@ class FFWB_Updater {
 		$auto = in_array( self::basename(), (array) get_site_option( 'auto_update_plugins', array() ), true ) ? __( 'on', 'fines-finest-widerrufsbutton' ) : __( 'off', 'fines-finest-widerrufsbutton' );
 		echo '<p>';
 		if ( is_wp_error( $r ) ) {
-			/* translators: 1: error message, 2: on or off */
-			echo esc_html( sprintf( __( 'Updates come from GitHub. The latest release could not be read: %1$s Automatic updates: %2$s.', 'fines-finest-widerrufsbutton' ), $r->get_error_message(), $auto ) );
+			echo esc_html__( 'Right now the plugin cannot check whether there is an update. The plugin keeps working as usual.', 'fines-finest-widerrufsbutton' ) . ' ';
+			/* translators: %s: on or off */
+			echo esc_html( sprintf( __( 'Automatic updates: %s.', 'fines-finest-widerrufsbutton' ), $auto ) ) . '</p>';
+			/* translators: %s: technical error message */
+			echo '<p class="description">' . esc_html( sprintf( __( 'Technical detail for your online marketer: %s', 'fines-finest-widerrufsbutton' ), $r->get_error_message() ) );
 		} else {
 			/* translators: 1: version, 2: on or off */
 			echo esc_html( sprintf( __( 'Updates come from GitHub. Latest release: %1$s. Automatic updates: %2$s.', 'fines-finest-widerrufsbutton' ), $r['version'], $auto ) );

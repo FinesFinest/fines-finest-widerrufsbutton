@@ -21,6 +21,7 @@ class FFWB_Plugin {
 		add_action( 'plugins_loaded', array( 'FFWB_Install', 'version_pruefen' ), 20 );
 		add_action( 'init', array( __CLASS__, 'auf_init' ) );
 		add_action( 'ffwb_sammelbericht', array( 'FFWB_Kern', 'sammelbericht_senden' ) );
+		add_action( 'ffwb_spam_aufraeumen', array( 'FFWB_Install', 'aufraeumen' ) );
 		add_action( 'update_option_' . FFWB_Settings::OPTION, array( 'FFWB_Settings', 'reset' ) );
 
 		// Snippet erkennen: wp_loaded läuft nach plugins_loaded und init, also nach WPCode.

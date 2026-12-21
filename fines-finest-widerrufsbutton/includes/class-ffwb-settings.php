@@ -332,11 +332,47 @@ class FFWB_Settings {
 			$w['vertragspartnerin'] = $w['absender_name'];
 		}
 
+		// Kontrast (WCAG AA, 4,5 zu 1): nur warnen, nicht sperren.
+		if ( self::kontrast( '#FFFFFF', $w['farbe_haupt'] ) < 4.5 ) {
+			$warn['kontrast_haupt'] = round( self::kontrast( '#FFFFFF', $w['farbe_haupt'] ), 1 );
+		}
+		if ( self::kontrast( $w['farbe_text'], $w['farbe_flaeche'] ) < 4.5 ) {
+			$warn['kontrast_text'] = round( self::kontrast( $w['farbe_text'], $w['farbe_flaeche'] ), 1 );
+		}
+
 		return array(
 			'werte'     => $w,
 			'fehler'    => $fehler,
 			'warnungen' => $warn,
 		);
+	}
+
+	/**
+	 * Kontrastverhältnis zweier Hex-Farben nach WCAG (1 bis 21).
+	 *
+	 * @param string $a Farbe.
+	 * @param string $b Farbe.
+	 * @return float
+	 */
+	public static function kontrast( $a, $b ) {
+		$hell = function ( $hex ) {
+			$hex = ltrim( (string) $hex, '#' );
+			if ( 3 === strlen( $hex ) ) {
+				$hex = $hex[0] . $hex[0] . $hex[1] . $hex[1] . $hex[2] . $hex[2];
+			}
+			if ( ! preg_match( '/^[0-9a-fA-F]{6}$/D', $hex ) ) {
+				return 0.0;
+			}
+			$l = array();
+			foreach ( array( 0, 2, 4 ) as $i ) {
+				$c   = hexdec( substr( $hex, $i, 2 ) ) / 255;
+				$l[] = $c <= 0.03928 ? $c / 12.92 : pow( ( $c + 0.055 ) / 1.055, 2.4 );
+			}
+			return 0.2126 * $l[0] + 0.7152 * $l[1] + 0.0722 * $l[2];
+		};
+		$x = $hell( $a );
+		$y = $hell( $b );
+		return ( max( $x, $y ) + 0.05 ) / ( min( $x, $y ) + 0.05 );
 	}
 
 	/**

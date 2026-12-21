@@ -105,7 +105,7 @@ class FFWB_Privacy {
 	}
 
 	/**
-	 * Löschen: nichts löschen, Einträge als aufbewahrt melden.
+	 * Löschen: Spam-Einträge der Adresse löschen, echte Widerrufe als aufbewahrt melden.
 	 *
 	 * @param string $email Adresse.
 	 * @param int    $page  Seite.
@@ -113,9 +113,11 @@ class FFWB_Privacy {
 	 */
 	public static function loeschen( $email, $page = 1 ) {
 		unset( $page );
-		$n = count( FFWB_Eintraege::nach_email( (string) $email, 1, 1000 ) );
+		// Spam ist kein Nachweis eines Widerrufs: Diese Einträge werden gelöscht.
+		$weg = FFWB_Eintraege::spam_loeschen( (string) $email );
+		$n   = count( FFWB_Eintraege::nach_email( (string) $email, 1, 1000 ) );
 		return array(
-			'items_removed'  => false,
+			'items_removed'  => $weg > 0,
 			'items_retained' => $n > 0,
 			'messages'       => $n > 0 ? array( __( 'Withdrawals were kept: they are the proof of the withdrawal (Nachweis des Widerrufs). Delete them by hand once the retention period is over.', 'fines-finest-widerrufsbutton' ) ) : array(),
 			'done'           => true,

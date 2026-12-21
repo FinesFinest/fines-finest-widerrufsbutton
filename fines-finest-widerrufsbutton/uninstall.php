@@ -24,6 +24,7 @@ function ffwb_uninstall_site() {
 
 	wp_clear_scheduled_hook( 'ffwb_sammelbericht' );
 	wp_clear_scheduled_hook( 'ffwb_eintraege_aufraeumen' );
+	wp_clear_scheduled_hook( 'ffwb_spam_aufraeumen' );
 
 	// Transienten mit Präfix ffwb_ (Bremse, Danke-Schlüssel, Hinweise) samt Ablaufzeit.
 	$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", $wpdb->esc_like( '_transient_ffwb_' ) . '%', $wpdb->esc_like( '_transient_timeout_ffwb_' ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery

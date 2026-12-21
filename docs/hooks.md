@@ -22,7 +22,7 @@ add_action( 'ffwb_nach_widerruf', function ( $eintrag, $quelle ) {
 | `quelle` | `eigen` oder `fluent` |
 | `vorname`, `nachname`, `email`, `vertrag`, `datum` | Angaben der Person, bereinigt |
 | `bestaetigung` | 1, wenn die Eingangsbestätigung rausging |
-| `gebremst` | leer, `ip`, `adresse` oder `gesamt`, wenn die Bremse gegriffen hat |
+| `gebremst` | leer, `ip`, `adresse` oder `gesamt`, wenn die Bremse gegriffen hat, `zeit`, wenn das Formular zu schnell oder ohne gültigen Zeitstempel kam |
 | `fluent_entry_id` | nur bei Fluent: Nummer des Fluent-Eintrags |
 
 Beim eigenen Formular kommt die Zeile aus der Tabelle (`FFWB_Eintraege::holen()`), dann sind zusätzlich `eingang_gmt` und `status` dabei.
@@ -33,11 +33,19 @@ Ohne Argumente. Läuft am Ende der Statusbox im Reiter Status. Der Updater häng
 
 ### `ffwb_eintraege_aufraeumen`
 
-Reserviert für das spätere automatische Löschen alter Einträge. In 1.0.0 nicht geplant und ohne Callback. `uninstall.php` räumt einen geplanten Termin trotzdem ab.
+Reserviert für das spätere automatische Löschen echter Widerrufe nach der Frist. In 1.0.0 nicht geplant und ohne Callback. `uninstall.php` räumt einen geplanten Termin trotzdem ab.
+
+### `ffwb_spam_aufraeumen`
+
+Interner Cron-Termin, täglich. Löscht Einträge mit Status `spam` älter als 30 Tage sowie abgelaufene Zähler der Bremse (`ffwb_rl_*`). Echte Widerrufe bleiben. Wird bei der Aktivierung und beim Versionswechsel geplant, beim Deaktivieren und Löschen abgeräumt.
 
 ### `ffwb_sammelbericht`
 
 Interner Cron-Termin (einmalig geplant). Schickt gesammelte Fälle ohne Bestätigung an das Postfach. Nicht von außen auslösen.
+
+### `admin_post_ffwb_loeschen`
+
+Löschen im Reiter Einträge: einen Eintrag (Feld `eintrag`) oder alle Spam-Einträge (Feld `alle_spam`). Mit Nonce `ffwb_loeschen` und Recht `manage_options`.
 
 ## Filter
 
@@ -46,7 +54,8 @@ Interner Cron-Termin (einmalig geplant). Schickt gesammelte Fälle ohne Bestäti
 | `ffwb_admin_tabs` | Einrichtung, Einstellungen, Einträge, Status | Reiter der Einstellungsseite, siehe unten |
 | `ffwb_antwortvorlagen` | `array()` | Antwortvorlagen für Teil B, abrufbar über `FFWB_Plugin::antwortvorlagen()` |
 | `ffwb_loeschfrist_jahre` | `3` | Aufbewahrungsfrist in Jahren. Steht im Datenschutz-Absatz. Abrufbar über `FFWB_Plugin::loeschfrist_jahre()` |
-| `ffwb_mindestzeit` | `3` | Sekunden zwischen Aufruf und Absenden, darunter gilt der Eingang als Spam |
+| `ffwb_mindestzeit` | `3` | Sekunden zwischen Aufruf und Absenden. Darunter, ohne gültigen Zeitstempel oder mit gefälschter Signatur nimmt das Plugin den Widerruf an, schickt die Bestätigung aber nicht automatisch (`gebremst` = `zeit`, Sammelbericht). Ein gültig signierter Zeitstempel älter als 24 Stunden (Seite aus dem Cache) zählt als normal. Spam ist nur ein ausgefülltes Fallenfeld (`ffwb_zusatz`) |
+| `ffwb_client_ip` | `$_SERVER['REMOTE_ADDR']` | Adresse der Verbindung für die Bremse. Nur setzen, wenn die Website hinter einem Proxy steht, dem du vertraust (zum Beispiel Cloudflare). Dann nur den Wert aus dessen Kopfzeile nehmen. Sonst kann jede*r die eigene Adresse fälschen. Ungültige Werte zählen nicht |
 | `ffwb_still` | `FFWB_Snippet::aktiv()` | `true` hält das Plugin still (keine Mails, kein Fußlink, kein Formular). Für Tests |
 | `ffwb_now` | `time()` | Uhrzeit für Bremse, Testkopie und Sammelbericht. Nur für Tests |
 | `ffwb_pruefstellen` | `array( 'manuell' => FFWB_Pruefstelle_Manuell )` | Prüfstellen für die Rechtstexte (Kanzleien), siehe unten |
@@ -69,7 +78,7 @@ Schlüssel ist der Slug in `admin.php?page=ffwb&tab=<slug>`. Einträge ohne `tit
 
 - `FFWB_Settings::all()`, `FFWB_Settings::get( $schluessel )`: alle Einstellungen aus der Option `ffwb_settings`, mit Standardwerten ergänzt. `FFWB_Settings::eingerichtet()` sagt, ob alles für den Versand da ist. Schreiben nur über `FFWB_Settings::pruefen()` und `FFWB_Settings::speichern()`.
 - `FFWB_Texte`: alle Texte für Besucher*innen und Mails, auf Deutsch, in du oder Sie und ich oder wir je nach Einstellung. `FFWB_Texte::t( $schluessel )` für einzelne Textbausteine, `FFWB_Texte::bestaetigung_text( $daten )` für den Text der Eingangsbestätigung.
-- `FFWB_Eintraege`: Lesen der Tabelle (`holen`, `liste`, `anzahl`, `nach_email`, `csv_zeilen`).
+- `FFWB_Eintraege`: Lesen der Tabelle (`holen`, `liste`, `anzahl`, `nach_email`, `csv_zeilen`). Löschen: `loeschen( $id )`, `spam_loeschen( $email, $tage )`.
 - `FFWB_Plugin::still()`: vor jeder eigenen Aktion prüfen, damit nichts doppelt läuft, solange das Snippet aktiv ist.
 - `FFWB_Texte::bausteine()`: Verzeichnis der acht prüfbaren Bausteine, `id => array( 'titel' => …, 'callback' => … )`. `FFWB_Texte::text( $id )` liefert den Text als Klartext. Die Callbacks sind dieselben Methoden, die das Formular, die Seite und die Mail ausgeben. Ein neuer Text, der geprüft werden soll, gehört hier hinein.
 
@@ -116,4 +125,8 @@ Hängt sich an die Core-Filter `do_shortcode_tag` (eigener Shortcode und `fluent
 
 ## Optionen
 
-`ffwb_settings`, `ffwb_version`, `ffwb_db_version`, `ffwb_geheimnis`, `ffwb_install_fehler`, `ffwb_last`, `ffwb_offen`, `ffwb_sammelbericht_zuletzt`, `ffwb_test`, `ffwb_seite_id`, `ffwb_snippet_gesehen`, `ffwb_snippet_uebernommen`, `ffwb_auto_update_an`, dazu für die Prüfung `ffwb_bausteine` (Fassungen und Status), `ffwb_pruefung_zustimmung`, `ffwb_pruefung_stelle`, `ffwb_pruefung_zugang` (Zugangsdaten) und `ffwb_pruefung_vermerk`. Alle außer dem Vermerk-Schalter ohne Autoload. Alle beginnen mit `ffwb_` und verschwinden beim Löschen des Plugins.
+`ffwb_settings`, `ffwb_version`, `ffwb_db_version`, `ffwb_geheimnis`, `ffwb_install_fehler`, `ffwb_last`, `ffwb_offen`, `ffwb_offen_mehr` (Zahl der offenen Fälle über der Grenze von 500), `ffwb_sammelbericht_zuletzt`, `ffwb_test`, `ffwb_seite_id`, `ffwb_snippet_gesehen`, `ffwb_snippet_uebernommen`, `ffwb_auto_update_an`, dazu für die Prüfung `ffwb_bausteine` (Fassungen und Status), `ffwb_pruefung_zustimmung` (mit Name der Prüfstelle und Prüfwert ihrer Adressen: ändert sich eins davon, gilt die Zustimmung nicht mehr), `ffwb_pruefung_stelle`, `ffwb_pruefung_zugang` (Zugangsdaten) und `ffwb_pruefung_vermerk`. Alle außer dem Vermerk-Schalter ohne Autoload. Alle beginnen mit `ffwb_` und verschwinden beim Löschen des Plugins.
+
+Zähler der Bremse: Optionen `ffwb_rl_<hash>` mit dem Wert `anzahl|ablauf`, ohne Autoload. Das Hochzählen ist ein einziger SQL-Befehl (`INSERT … ON DUPLICATE KEY UPDATE`) und zählt auch bei gleichzeitigen Anfragen richtig. Darüber laufen auch die Flutsperre (ab dem Dreifachen der Grenze je Verbindung: Antwort 429, nichts gespeichert) und die Sperre gegen doppeltes Absenden (dieselben Angaben 15 Minuten lang nur einmal, Ergebnis im Transient `ffwb_doppelt_<hash>`).
+
+Transients: `ffwb_danke_<schlüssel>` (Danke ohne Skript, wird beim ersten Lesen gelöscht), `ffwb_doppelt_<hash>`, `ffwb_update_ergebnis_<benutzer>`. Site-Transients des Updaters: `ffwb_github_release` (sechs Stunden, nur gültige Releases) und `ffwb_github_fehler` (30 Minuten Pause nach einer gescheiterten Abfrage).

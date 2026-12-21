@@ -128,8 +128,23 @@ class FFWB_Kern {
 	 * @return bool
 	 */
 	public static function ip_echt() {
-		$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+		$ip = self::ip();
 		return '' !== $ip && false !== filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE );
+	}
+
+	/**
+	 * Adresse der Verbindung. Standard ist REMOTE_ADDR. Steht die Website hinter einem Proxy, dem du
+	 * vertraust, kann der Filter ffwb_client_ip die echte Adresse liefern. Ungültige Werte zählen nicht.
+	 *
+	 * @return string
+	 */
+	public static function ip() {
+		$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+		$f  = apply_filters( 'ffwb_client_ip', $ip );
+		if ( is_string( $f ) && false !== filter_var( trim( $f ), FILTER_VALIDATE_IP ) ) {
+			$ip = trim( $f );
+		}
+		return $ip;
 	}
 
 	/**
@@ -138,7 +153,7 @@ class FFWB_Kern {
 	 * @return string
 	 */
 	public static function ip_schluessel() {
-		$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+		$ip = self::ip();
 		if ( false !== strpos( $ip, ':' ) ) {
 			$bin = @inet_pton( $ip ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
 			if ( false !== $bin && 16 === strlen( $bin ) ) {
@@ -179,18 +194,69 @@ class FFWB_Kern {
 	 * @return bool
 	 */
 	public static function bremse( $schluessel, $max, $sekunden ) {
+		return self::zaehlen( $schluessel, $sekunden ) > $max;
+	}
+
+	/**
+	 * Zähler in einer eigenen Optionszeile „n|bis“, ohne Autoload. Die Datenbank zählt in einem
+	 * Schritt hoch (INSERT … ON DUPLICATE KEY UPDATE). So gehen auch bei gleichzeitigen Anfragen
+	 * keine Zählungen verloren. Ist das Zeitfenster abgelaufen, beginnt der Zähler neu bei 1.
+	 *
+	 * @param string $schluessel Schlüssel.
+	 * @param int    $sekunden   Zeitfenster.
+	 * @return int Stand nach dem Hochzählen.
+	 */
+	public static function zaehlen( $schluessel, $sekunden ) {
+		global $wpdb;
 		$k     = 'ffwb_rl_' . substr( wp_hash( $schluessel ), 0, 24 );
 		$jetzt = self::now();
-		$z     = get_transient( $k );
-		if ( ! is_array( $z ) || empty( $z['bis'] ) || $z['bis'] <= $jetzt ) {
-			$z = array(
-				'n'   => 0,
-				'bis' => $jetzt + $sekunden,
-			);
+		$neu   = '1|' . ( $jetzt + max( 1, (int) $sekunden ) );
+		$wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$wpdb->prepare(
+				"INSERT INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'off')
+				ON DUPLICATE KEY UPDATE option_value = IF( CAST( SUBSTRING_INDEX( option_value, '|', -1 ) AS UNSIGNED ) <= %d, %s,
+				CONCAT( CAST( SUBSTRING_INDEX( option_value, '|', 1 ) AS UNSIGNED ) + 1, '|', SUBSTRING_INDEX( option_value, '|', -1 ) ) )",
+				$k,
+				$neu,
+				$jetzt,
+				$neu
+			)
+		);
+		$v = (string) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $k ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		$n = (int) strtok( $v, '|' );
+		// Klappt das Schreiben nicht (Datenbankfehler), zählt der Aufruf trotzdem einmal.
+		return max( 1, $n );
+	}
+
+	/**
+	 * Abgelaufene Zähler der Bremse löschen.
+	 */
+	public static function zaehler_aufraeumen() {
+		global $wpdb;
+		$wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+			$wpdb->prepare(
+				"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s AND CAST( SUBSTRING_INDEX( option_value, '|', -1 ) AS UNSIGNED ) < %d",
+				$wpdb->esc_like( 'ffwb_rl_' ) . '%',
+				self::now()
+			)
+		);
+	}
+
+	/**
+	 * Flut von einer Verbindung: mindestens dreimal so viele Widerrufe wie die Bremse für eine
+	 * Verbindung erlaubt. Solche Anfragen speichert das Formular gar nicht mehr.
+	 *
+	 * @return bool
+	 */
+	public static function flut() {
+		if ( ! self::ip_echt() ) {
+			return false;
 		}
-		++$z['n'];
-		set_transient( $k, $z, max( 1, $z['bis'] - $jetzt ) );
-		return $z['n'] > $max;
+		$b   = FFWB_Settings::get( 'bremse' );
+		$ipk = self::ip_schluessel();
+		$h   = self::zaehlen( 'flut|' . $ipk, HOUR_IN_SECONDS );
+		$t   = self::zaehlen( 'fluttag|' . $ipk, DAY_IN_SECONDS );
+		return $h > 3 * (int) $b['ip_stunde'] || $t > 3 * (int) $b['ip_tag'];
 	}
 
 	/**
@@ -292,6 +358,9 @@ class FFWB_Kern {
 				'z' => self::now(),
 				'g' => (string) $grund,
 			);
+		} else {
+			// Mehr als 500 offen: die Liste wächst nicht weiter, der Bericht nennt aber die Zahl der übrigen.
+			update_option( 'ffwb_offen_mehr', (int) get_option( 'ffwb_offen_mehr', 0 ) + 1, false );
 		}
 		update_option( 'ffwb_offen', $liste, false );
 		if ( ! wp_next_scheduled( 'ffwb_sammelbericht' ) ) {
@@ -323,7 +392,7 @@ class FFWB_Kern {
 			}
 			$zeilen[] = '- ' . ( 'fluent' === $q ? 'Fluent-Eintrag' : 'Eintrag' ) . ' #' . (int) ( isset( $x['e'] ) ? $x['e'] : 0 ) . ', ' . wp_date( 'd.m.Y H:i', (int) ( isset( $x['z'] ) ? $x['z'] : 0 ), $tz ) . ' Uhr: ' . ( isset( $x['g'] ) ? $x['g'] : '' );
 		}
-		$m  = FFWB_Texte::sammelbericht( $zeilen, $fluent, $eigen );
+		$m  = FFWB_Texte::sammelbericht( $zeilen, $fluent, $eigen, (int) get_option( 'ffwb_offen_mehr', 0 ) );
 		$ok = false;
 		try {
 			$ok = wp_mail( self::warn_an(), $m['betreff'], $m['text'], array( 'Content-Type: text/plain; charset=UTF-8' ) );
@@ -332,6 +401,7 @@ class FFWB_Kern {
 		}
 		if ( $ok ) {
 			delete_option( 'ffwb_offen' );
+			delete_option( 'ffwb_offen_mehr' );
 			update_option( 'ffwb_sammelbericht_zuletzt', self::now(), false );
 		} elseif ( ! wp_next_scheduled( 'ffwb_sammelbericht' ) ) {
 			wp_schedule_single_event( time() + HOUR_IN_SECONDS, 'ffwb_sammelbericht' );
@@ -342,7 +412,7 @@ class FFWB_Kern {
 	 * Verarbeitet einen Eingang: Bremse, Eingangsbestätigung, ffwb_last, Warnung oder Sammelbericht.
 	 *
 	 * @param array $e quelle (eigen|fluent), nr (Eintragsnummer), vorname, nachname, email (roh),
-	 *                 vertrag (roh), datum (roh), spam (bool).
+	 *                 vertrag (roh), datum (roh), spam (bool), pruefen (bool: Bestätigung von Hand).
 	 * @return array gesendet (bool), gebremst (Stufe), spam (bool), zeit, daten.
 	 */
 	public static function verarbeiten( $e ) {
@@ -387,6 +457,10 @@ class FFWB_Kern {
 				$stufe = 'adresse';
 			} elseif ( $mail && ! $spam && ( self::bremse( 'gesamt|stunde', $b['gesamt_stunde'], HOUR_IN_SECONDS ) || self::bremse( 'gesamt|tag', $b['gesamt_tag'], DAY_IN_SECONDS ) ) ) {
 				$stufe = 'gesamt';
+			}
+			// Zu schnell abgeschickt oder ohne gültigen Zeitstempel: kein Spam, aber die Bestätigung kommt von Hand.
+			if ( '' === $stufe && ! $spam && ! empty( $e['pruefen'] ) ) {
+				$stufe = 'zeit';
 			}
 			$zu_viel = ( '' !== $stufe );
 			$pf      = (string) FFWB_Settings::get( 'postfach' );
@@ -437,6 +511,9 @@ class FFWB_Kern {
 			$warnen = ! $ok;
 			if ( ! $ok && $spam ) {
 				self::offen_merken( $nr, $quelle, 'als Spam markiert' );
+				$warnen = false;
+			} elseif ( ! $ok && 'zeit' === $stufe ) {
+				self::offen_merken( $nr, $quelle, 'ungewöhnlich schnell oder ohne gültigen Zeitstempel abgeschickt, bitte von Hand bestätigen' );
 				$warnen = false;
 			} elseif ( ! $ok && 'ip' === $stufe && self::bremse( 'ipwarn|' . $ipk, 1, HOUR_IN_SECONDS ) ) {
 				self::offen_merken( $nr, $quelle, 'zu viele von derselben Verbindung' );

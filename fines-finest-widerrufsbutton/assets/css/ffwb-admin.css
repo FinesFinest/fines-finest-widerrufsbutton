@@ -128,3 +128,34 @@
 .ffwb-admin .ffwb-karte select {
 	max-width: 100%;
 }
+/* Liste der Einträge: auf schmalen Bildschirmen seitlich scrollen, lange Werte umbrechen. */
+.ffwb-admin .ffwb-tabelle-huelle {
+	overflow-x: auto;
+	max-width: 100%;
+}
+.ffwb-admin .ffwb-eintraege td {
+	overflow-wrap: anywhere;
+}
+/* Ausklappbarer Bereich in den Einstellungen. */
+.ffwb-admin .ffwb-experten {
+	margin: 20px 0 0;
+	max-width: 960px;
+}
+.ffwb-admin .ffwb-experten > summary {
+	cursor: pointer;
+	font-weight: 600;
+	font-size: 14px;
+	padding: 10px 0;
+	min-height: 24px;
+}
+.ffwb-admin .ffwb-experten > summary:focus-visible {
+	outline: 2px solid #2271b1;
+	outline-offset: 2px;
+}
+.ffwb-admin .ffwb-pflicht {
+	font-weight: 400;
+	color: #50575e;
+}
+.ffwb-admin .ffwb-kopieren-zeile {
+	margin: 6px 0 0;
+}

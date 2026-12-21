@@ -28,6 +28,7 @@ class FFWB_Admin {
 		add_action( 'admin_post_ffwb_einrichten', array( __CLASS__, 'einrichten' ) );
 		add_action( 'admin_post_ffwb_test', array( __CLASS__, 'test' ) );
 		add_action( 'admin_post_ffwb_export', array( __CLASS__, 'export' ) );
+		add_action( 'admin_post_ffwb_loeschen', array( __CLASS__, 'loeschen' ) );
 		add_action( 'admin_notices', array( __CLASS__, 'hinweise' ) );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
 		add_filter( 'plugin_action_links_' . plugin_basename( FFWB_FILE ), array( __CLASS__, 'links' ) );
@@ -80,6 +81,18 @@ class FFWB_Admin {
 			return;
 		}
 		wp_enqueue_style( 'ffwb-admin', FFWB_URL . 'assets/css/ffwb-admin.css', array(), FFWB_VERSION );
+		// Kopierknöpfe für die Rechtstexte im Reiter Einrichtung (gleiches Skript wie im Reiter Rechtstexte).
+		if ( 'einrichtung' === self::aktueller_tab() ) {
+			wp_enqueue_script( 'ffwb-pruefung', FFWB_URL . 'assets/js/ffwb-pruefung.js', array(), FFWB_VERSION, true );
+			wp_localize_script(
+				'ffwb-pruefung',
+				'ffwbPruefung',
+				array(
+					'kopiert' => __( 'Copied.', 'fines-finest-widerrufsbutton' ),
+					'fehler'  => __( 'Copying did not work. Select the text and copy it with Ctrl+C.', 'fines-finest-widerrufsbutton' ),
+				)
+			);
+		}
 	}
 
 	/**
@@ -163,7 +176,11 @@ class FFWB_Admin {
 			'test_aus'       => array( 'success', __( 'Test copy is off.', 'fines-finest-widerrufsbutton' ) ),
 			'test_ungueltig' => array( 'error', __( 'Test copy is off: the email address is not valid.', 'fines-finest-widerrufsbutton' ) ),
 			'eingerichtet'   => array( 'success', __( 'Setup finished. Details below.', 'fines-finest-widerrufsbutton' ) ),
+			'nicht_bereit'   => array( 'error', __( 'Fill in the settings first. Only then can the plugin create the page with your details.', 'fines-finest-widerrufsbutton' ) ),
 		);
+		$anzahl = isset( $_GET['ffwb_anzahl'] ) ? absint( $_GET['ffwb_anzahl'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		/* translators: %d: number of deleted entries */
+		$texte['geloescht'] = array( 'success', sprintf( _n( '%d entry deleted.', '%d entries deleted.', $anzahl, 'fines-finest-widerrufsbutton' ), $anzahl ) );
 		if ( ! isset( $texte[ $m ] ) ) {
 			return;
 		}
@@ -172,6 +189,22 @@ class FFWB_Admin {
 			$warn = get_transient( 'ffwb_warnungen_' . get_current_user_id() );
 			if ( is_array( $warn ) && isset( $warn['postfach'] ) ) {
 				echo '<div class="notice notice-warning"><p>' . esc_html__( 'Note: the mailbox is not on the domain of this website. Confirmation emails may then land in spam. Use an address on your own domain if you can.', 'fines-finest-widerrufsbutton' ) . '</p></div>';
+			}
+			if ( is_array( $warn ) && isset( $warn['kontrast_haupt'] ) ) {
+				/* translators: %s: contrast ratio, for example 3.2 */
+				echo '<div class="notice notice-warning ffwb-warnung-kontrast"><p>' . esc_html( sprintf( __( 'Note: white text on the main colour is hard to read (contrast %s to 1, at least 4.5 to 1 is needed). Choose a darker main colour.', 'fines-finest-widerrufsbutton' ), number_format_i18n( (float) $warn['kontrast_haupt'], 1 ) ) ) . '</p></div>';
+			}
+			if ( is_array( $warn ) && isset( $warn['kontrast_text'] ) ) {
+				/* translators: %s: contrast ratio, for example 3.2 */
+				echo '<div class="notice notice-warning ffwb-warnung-kontrast"><p>' . esc_html( sprintf( __( 'Note: the text colour on the background colour is hard to read (contrast %s to 1, at least 4.5 to 1 is needed). Choose a darker text colour or a lighter background.', 'fines-finest-widerrufsbutton' ), number_format_i18n( (float) $warn['kontrast_text'], 1 ) ) ) . '</p></div>';
+			}
+			if ( is_array( $warn ) && isset( $warn['seite_alt'] ) ) {
+				echo '<div class="notice notice-warning ffwb-warnung-seite"><p>' . esc_html__( 'Your page "Vertrag widerrufen" still shows the old details. Open the page and adjust the text, or delete it and click "Create page" again.', 'fines-finest-widerrufsbutton' );
+				$s = FFWB_Fuss::seite();
+				if ( $s ) {
+					echo ' <a href="' . esc_url( (string) get_edit_post_link( $s->ID, 'url' ) ) . '">' . esc_html__( 'Open page', 'fines-finest-widerrufsbutton' ) . '</a>';
+				}
+				echo '</p></div>';
 			}
 			delete_transient( 'ffwb_warnungen_' . get_current_user_id() );
 		}
@@ -199,13 +232,40 @@ class FFWB_Admin {
 	}
 
 	/**
-	 * Hinweise im ganzen Backend.
+	 * Ist die eigene Plugin-Seite offen (Menü „Widerrufsbutton“, alle Reiter)?
+	 *
+	 * @return bool
+	 */
+	public static function is_plugin_page() {
+		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		if ( $screen && isset( $screen->id ) ) {
+			return 'toplevel_page_' . self::SLUG === $screen->id;
+		}
+		return isset( $_GET['page'] ) && self::SLUG === sanitize_key( wp_unslash( $_GET['page'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	}
+
+	/**
+	 * Darf das Plugin hier Hinweise zeigen? Nur auf der eigenen Seite und in der Plugin-Liste
+	 * (Richtlinie 11 von wordpress.org: keine Hinweise auf fremden Backend-Seiten oder im Dashboard).
+	 *
+	 * @return bool
+	 */
+	public static function is_own_screen() {
+		if ( self::is_plugin_page() ) {
+			return true;
+		}
+		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		return $screen && isset( $screen->id ) && in_array( $screen->id, array( 'plugins', 'plugins-network' ), true );
+	}
+
+	/**
+	 * Hinweise, nur auf der eigenen Seite und in der Plugin-Liste.
 	 */
 	public static function hinweise() {
-		if ( ! current_user_can( 'manage_options' ) ) {
+		if ( ! current_user_can( 'manage_options' ) || ! self::is_own_screen() ) {
 			return;
 		}
-		$eigene = isset( $_GET['page'] ) && self::SLUG === sanitize_key( wp_unslash( $_GET['page'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$eigene = self::is_plugin_page();
 
 		if ( FFWB_Snippet::kuerzlich() ) {
 			echo '<div class="notice notice-warning ffwb-hinweis-snippet"><p><strong>' . esc_html__( 'Withdrawal button:', 'fines-finest-widerrufsbutton' ) . '</strong> ';
@@ -216,14 +276,16 @@ class FFWB_Admin {
 		$fehler = get_option( FFWB_Install::FEHLER_OPTION );
 		if ( is_array( $fehler ) ) {
 			echo '<div class="notice notice-error"><p><strong>' . esc_html__( 'Withdrawal button:', 'fines-finest-widerrufsbutton' ) . '</strong> ';
-			echo esc_html(
-				sprintf(
-					/* translators: 1: table name, 2: database message */
-					__( 'The table %1$s could not be created. Database message: %2$s. The plugin tries again on the next page load. Withdrawals still get the confirmation email, but they are not stored on the website.', 'fines-finest-widerrufsbutton' ),
-					isset( $fehler['tabelle'] ) ? $fehler['tabelle'] : '',
-					! empty( $fehler['meldung'] ) ? $fehler['meldung'] : __( 'none', 'fines-finest-widerrufsbutton' )
-				)
-			);
+			$tab_name = isset( $fehler['tabelle'] ) ? $fehler['tabelle'] : '';
+			$tab_text = ! empty( $fehler['meldung'] ) ? $fehler['meldung'] : __( 'none', 'fines-finest-widerrufsbutton' );
+			if ( 'eigen' === FFWB_Formular::art() ) {
+				/* translators: 1: table name, 2: database message */
+				$tab_satz = __( 'The table %1$s could not be created (message: %2$s). As long as it is missing, your page shows no form, only the note to withdraw by email. Pass this message on to your online marketer or your host.', 'fines-finest-widerrufsbutton' );
+			} else {
+				/* translators: 1: table name, 2: database message */
+				$tab_satz = __( 'The table %1$s could not be created. Database message: %2$s. The plugin tries again on the next page load. Withdrawals still get the confirmation email, but they are not stored on the website.', 'fines-finest-widerrufsbutton' );
+			}
+			echo esc_html( sprintf( $tab_satz, $tab_name, $tab_text ) );
 			echo '</p></div>';
 		}
 
@@ -237,9 +299,9 @@ class FFWB_Admin {
 			}
 		}
 
-		if ( 'fluent' === FFWB_Settings::get( 'formular' ) && ! FFWB_Fluent::aktiv() && ! FFWB_Snippet::kuerzlich() ) {
-			echo '<div class="notice notice-error"><p><strong>' . esc_html__( 'Withdrawal button:', 'fines-finest-widerrufsbutton' ) . '</strong> ';
-			echo esc_html__( 'The form is set to Fluent Forms, but Fluent Forms is not active. Activate Fluent Forms or switch to the built-in form.', 'fines-finest-widerrufsbutton' );
+		if ( FFWB_Formular::ersatz() && ! FFWB_Snippet::kuerzlich() ) {
+			echo '<div class="notice notice-error ffwb-hinweis-ersatz"><p><strong>' . esc_html__( 'Withdrawal button:', 'fines-finest-widerrufsbutton' ) . '</strong> ';
+			echo esc_html__( 'Fluent Forms is switched off or the withdrawal form in Fluent Forms is missing. So that visitors can still withdraw, your page now shows the plugin\'s own form. The footer link stays. Switch Fluent Forms back on or choose the built-in form in the settings.', 'fines-finest-widerrufsbutton' );
 			echo ' <a href="' . esc_url( self::url( 'einstellungen' ) ) . '">' . esc_html__( 'Settings', 'fines-finest-widerrufsbutton' ) . '</a></p></div>';
 		}
 
@@ -282,16 +344,38 @@ class FFWB_Admin {
 			echo '</ul></div>';
 		}
 
+		$seite = FFWB_Fuss::seite();
 		echo '<div class="ffwb-karte"><h2>' . esc_html__( 'Create page and form', 'fines-finest-widerrufsbutton' ) . '</h2>';
-		echo '<p>' . esc_html__( 'Creates the page "Vertrag widerrufen" as a draft with the page text and the form. With Fluent Forms it also creates the form. Nothing is created twice: an existing page or form stays as it is.', 'fines-finest-widerrufsbutton' ) . '</p>';
-		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
-		wp_nonce_field( 'ffwb_einrichten' );
-		echo '<input type="hidden" name="action" value="ffwb_einrichten">';
-		submit_button( __( 'Create page', 'fines-finest-widerrufsbutton' ), 'primary', 'ffwb-einrichten', false );
-		echo '</form>';
+		if ( $seite ) {
+			// Seite gibt es schon: öffnen statt neu anlegen.
+			/* translators: %s: page status, for example published or draft */
+			echo '<p>' . esc_html( sprintf( __( 'Your page "Vertrag widerrufen" exists (status: %s).', 'fines-finest-widerrufsbutton' ), self::seiten_status( $seite->post_status ) ) ) . '</p>';
+			echo '<p><a class="button button-primary" id="ffwb-seite-oeffnen" href="' . esc_url( (string) get_edit_post_link( $seite->ID, 'url' ) ) . '">' . esc_html__( 'Open page', 'fines-finest-widerrufsbutton' ) . '</a></p>';
+			if ( 'fluent' === FFWB_Settings::get( 'formular' ) && FFWB_Fluent::aktiv() && ! FFWB_Fluent::formular_ok() ) {
+				// Fluent-Formular fehlt noch: Der Knopf legt nur das Formular an, die Seite bleibt.
+				echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
+				wp_nonce_field( 'ffwb_einrichten' );
+				echo '<input type="hidden" name="action" value="ffwb_einrichten">';
+				submit_button( __( 'Create Fluent form', 'fines-finest-widerrufsbutton' ), 'secondary', 'ffwb-einrichten', false );
+				echo '</form>';
+			}
+		} else {
+			echo '<p>' . esc_html__( 'Creates the page "Vertrag widerrufen" as a draft with the page text and the form. With Fluent Forms it also creates the form. Nothing is created twice: an existing page or form stays as it is.', 'fines-finest-widerrufsbutton' ) . '</p>';
+			if ( self::gesperrt() ) {
+				// Ohne vollständige Einstellungen stünden Beispielwerte im Seitentext.
+				echo '<p class="ffwb-fehlertext" id="ffwb-einrichten-gesperrt">' . esc_html__( 'Fill in the settings first. Only then can the plugin create the page with your details.', 'fines-finest-widerrufsbutton' ) . '</p>';
+				echo '<p><button type="button" class="button button-primary" disabled aria-describedby="ffwb-einrichten-gesperrt">' . esc_html__( 'Create page', 'fines-finest-widerrufsbutton' ) . '</button></p>';
+			} else {
+				echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
+				wp_nonce_field( 'ffwb_einrichten' );
+				echo '<input type="hidden" name="action" value="ffwb_einrichten">';
+				submit_button( __( 'Create page', 'fines-finest-widerrufsbutton' ), 'primary', 'ffwb-einrichten', false );
+				echo '</form>';
+			}
+		}
 		echo '<h3>' . esc_html__( 'Then', 'fines-finest-widerrufsbutton' ) . '</h3><ol>';
 		echo '<li>' . esc_html__( 'Open the page, check it and publish it.', 'fines-finest-widerrufsbutton' ) . '</li>';
-		echo '<li>' . esc_html__( 'Exclude the page from page caching and from delaying JavaScript in cache plugins.', 'fines-finest-widerrufsbutton' ) . '</li>';
+		echo '<li>' . esc_html__( 'If your website uses a cache plugin (for example WP Rocket, LiteSpeed Cache or WP Fastest Cache): the page "Vertrag widerrufen" must not be cached, and its JavaScript must not be delayed. If you are not sure how to set this, ask your online marketer.', 'fines-finest-widerrufsbutton' ) . '</li>';
 		echo '<li>' . esc_html__( 'Add the paragraph below to the withdrawal policy and the privacy policy.', 'fines-finest-widerrufsbutton' ) . '</li>';
 		echo '<li>' . esc_html__( 'Send one test withdrawal with the test copy switched on (Settings tab).', 'fines-finest-widerrufsbutton' ) . '</li>';
 		echo '</ol></div>';
@@ -305,8 +389,36 @@ class FFWB_Admin {
 		) as $id => $titel ) {
 			echo '<p><label for="ffwb-text-' . esc_attr( $id ) . '"><strong>' . esc_html( $titel ) . '</strong></label></p>';
 			echo '<textarea id="ffwb-text-' . esc_attr( $id ) . '" class="large-text" rows="6" readonly>' . esc_textarea( FFWB_Texte::text( $id ) ) . '</textarea>';
+			echo '<p class="ffwb-kopieren-zeile"><button type="button" class="button ffwb-kopieren" data-ffwb-ziel="ffwb-text-' . esc_attr( $id ) . '">' . esc_html__( 'Copy text', 'fines-finest-widerrufsbutton' ) . '</button> <span class="ffwb-kopiert" role="status"></span></p>';
 		}
 		echo '</div>';
+	}
+
+	/**
+	 * Ist „Seite anlegen“ gesperrt? Ja, solange Angaben für den Seitentext fehlen. Die Nummer des
+	 * Fluent-Formulars zählt nicht: Die legt der Knopf selbst an.
+	 *
+	 * @return bool
+	 */
+	public static function gesperrt() {
+		return (bool) array_diff( FFWB_Settings::fehlt(), array( 'formular_id' ) );
+	}
+
+	/**
+	 * Status einer Seite verständlich.
+	 *
+	 * @param string $status post_status.
+	 * @return string
+	 */
+	public static function seiten_status( $status ) {
+		$t = array(
+			'publish' => __( 'published', 'fines-finest-widerrufsbutton' ),
+			'draft'   => __( 'draft', 'fines-finest-widerrufsbutton' ),
+			'pending' => __( 'waiting for review', 'fines-finest-widerrufsbutton' ),
+			'private' => __( 'private', 'fines-finest-widerrufsbutton' ),
+			'future'  => __( 'scheduled', 'fines-finest-widerrufsbutton' ),
+		);
+		return isset( $t[ $status ] ) ? $t[ $status ] : (string) $status;
 	}
 
 	/**
@@ -323,7 +435,7 @@ class FFWB_Admin {
 				return sprintf( esc_html__( 'Page created as a draft: %s', 'fines-finest-widerrufsbutton' ), '<a href="' . esc_url( (string) get_edit_post_link( $id, 'url' ) ) . '">' . esc_html__( 'Open page', 'fines-finest-widerrufsbutton' ) . '</a>' );
 			case 'seite_da':
 				/* translators: 1: page status, 2: link to edit the page */
-				return sprintf( esc_html__( 'The page already exists (status: %1$s). Nothing changed. %2$s', 'fines-finest-widerrufsbutton' ), esc_html( isset( $t['status'] ) ? $t['status'] : '' ), '<a href="' . esc_url( (string) get_edit_post_link( $id, 'url' ) ) . '">' . esc_html__( 'Open page', 'fines-finest-widerrufsbutton' ) . '</a>' );
+				return sprintf( esc_html__( 'The page already exists (status: %1$s). Nothing changed. %2$s', 'fines-finest-widerrufsbutton' ), esc_html( self::seiten_status( isset( $t['status'] ) ? $t['status'] : '' ) ), '<a href="' . esc_url( (string) get_edit_post_link( $id, 'url' ) ) . '">' . esc_html__( 'Open page', 'fines-finest-widerrufsbutton' ) . '</a>' );
 			case 'seite_wartet':
 				return esc_html__( 'Page not created: there is no Fluent form yet.', 'fines-finest-widerrufsbutton' );
 			case 'seite_fehler':
@@ -358,6 +470,10 @@ class FFWB_Admin {
 		check_admin_referer( 'ffwb_einrichten' );
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'You are not allowed to do this.', 'fines-finest-widerrufsbutton' ), 403 );
+		}
+		if ( self::gesperrt() && ! FFWB_Fuss::seite() ) {
+			wp_safe_redirect( self::url( 'einrichtung', array( 'ffwb_meldung' => 'nicht_bereit' ) ) );
+			exit;
 		}
 		$erg = FFWB_Einrichtung::ausfuehren();
 		set_transient( 'ffwb_einrichtung_' . get_current_user_id(), $erg, 300 );
@@ -402,39 +518,45 @@ class FFWB_Admin {
 				'titel'  => __( 'Sender and email', 'fines-finest-widerrufsbutton' ),
 				'felder' => array(
 					'postfach'          => array(
-						'typ'   => 'email',
-						'label' => __( 'Mailbox', 'fines-finest-widerrufsbutton' ),
+						'typ'     => 'email',
+						'pflicht' => true,
+						'label'   => __( 'Mailbox', 'fines-finest-widerrufsbutton' ),
 						'hilfe' => __( 'Sender, reply address, blind copy and warnings. Use an address on the domain of this website.', 'fines-finest-widerrufsbutton' ),
 					),
 					'absender_name'     => array(
-						'typ'   => 'text',
-						'label' => __( 'Sender name', 'fines-finest-widerrufsbutton' ),
+						'typ'     => 'text',
+						'pflicht' => true,
+						'label'   => __( 'Sender name', 'fines-finest-widerrufsbutton' ),
 						'hilfe' => __( 'How the sender appears in the inbox of the person who withdraws.', 'fines-finest-widerrufsbutton' ),
 					),
 					'firma'             => array(
-						'typ'   => 'text',
-						'label' => __( 'Company', 'fines-finest-widerrufsbutton' ),
+						'typ'     => 'text',
+						'pflicht' => true,
+						'label'   => __( 'Company', 'fines-finest-widerrufsbutton' ),
 						'hilfe' => __( 'Small line above the email heading and in the page text.', 'fines-finest-widerrufsbutton' ),
 					),
 					'vertragspartnerin' => array(
-						'typ'   => 'text',
-						'label' => __( 'Contracting party', 'fines-finest-widerrufsbutton' ),
+						'typ'     => 'text',
+						'pflicht' => true,
+						'label'   => __( 'Contracting party', 'fines-finest-widerrufsbutton' ),
 						'hilfe' => __( 'Who receives the withdrawal. Appears in step 2: "you send this statement to …".', 'fines-finest-widerrufsbutton' ),
 					),
 					'gruss_name'        => array(
-						'typ'   => 'text',
-						'label' => __( 'Sign-off name', 'fines-finest-widerrufsbutton' ),
+						'typ'     => 'text',
+						'pflicht' => true,
+						'label'   => __( 'Sign-off name', 'fines-finest-widerrufsbutton' ),
 						'hilfe' => __( 'Signature under the email, for example a first name or "Dein Team von …".', 'fines-finest-widerrufsbutton' ),
 					),
 					'anschrift'         => array(
-						'typ'   => 'text',
-						'label' => __( 'Address line', 'fines-finest-widerrufsbutton' ),
+						'typ'     => 'text',
+						'pflicht' => true,
+						'label'   => __( 'Address line', 'fines-finest-widerrufsbutton' ),
 						'hilfe' => __( 'Footer of the email, parts separated by ·.', 'fines-finest-widerrufsbutton' ),
 					),
 					'brief_anschrift'   => array(
 						'typ'   => 'text',
 						'label' => __( 'Postal address', 'fines-finest-widerrufsbutton' ),
-						'hilfe' => __( 'For the sentence "or by letter to …" on the page. Leave empty to use the address line.', 'fines-finest-widerrufsbutton' ),
+						'hilfe' => __( 'For the sentence "or by letter to …" on the page and for the model withdrawal form. Street, postcode and town only, without names. Leave empty to use the address line.', 'fines-finest-widerrufsbutton' ),
 					),
 				),
 			),
@@ -478,12 +600,12 @@ class FFWB_Admin {
 					'wort_vertrag'     => array(
 						'typ'   => 'text',
 						'label' => __( 'Word for the contract', 'fines-finest-widerrufsbutton' ),
-						'hilfe' => __( 'Feminine German nouns only: Buchung, Bestellung or Anmeldung.', 'fines-finest-widerrufsbutton' ),
+						'hilfe' => __( 'The confirmation email says "deiner …" before this word. So only words with "die" in front fit, for example Buchung, Bestellung or Anmeldung.', 'fines-finest-widerrufsbutton' ),
 					),
 					'folge'            => array(
 						'typ'   => 'text',
 						'label' => __( 'What happens next', 'fines-finest-widerrufsbutton' ),
-						'hilfe' => __( 'Completes "how things continue with your booking and …". Services: einer Rückzahlung. Shop: der Rücksendung und der Rückzahlung.', 'fines-finest-widerrufsbutton' ),
+						'hilfe' => __( 'The confirmation email says: "How things continue with your booking and … I will tell you personally in the next few days." Your text fills the gap. For services, for example: einer Rückzahlung. For a shop: der Rücksendung und der Rückzahlung.', 'fines-finest-widerrufsbutton' ),
 					),
 					'datum_label'      => array(
 						'typ'   => 'text',
@@ -549,6 +671,7 @@ class FFWB_Admin {
 						'typ'   => 'text',
 						'label' => __( 'Font of the email heading', 'fines-finest-widerrufsbutton' ),
 						'hilfe' => __( 'Letters, digits, comma, space and hyphen only, for example Georgia, serif.', 'fines-finest-widerrufsbutton' ),
+						'experte' => true,
 					),
 					'gestaltung'    => array(
 						'typ'   => 'radio',
@@ -564,16 +687,19 @@ class FFWB_Admin {
 						'typ'   => 'text',
 						'label' => __( 'Extra CSS classes', 'fines-finest-widerrufsbutton' ),
 						'hilfe' => __( 'Optional. Classes for the form container, separated by spaces.', 'fines-finest-widerrufsbutton' ),
+						'experte' => true,
 					),
 					'fuss_ziel'     => array(
 						'typ'   => 'text',
 						'label' => __( 'Footer target', 'fines-finest-widerrufsbutton' ),
 						'hilfe' => __( 'Leave empty if the footer is a footer element with a legal notice link. With Oxygen enter the ID of the footer area, for example #div_block-328-20.', 'fines-finest-widerrufsbutton' ),
+						'experte' => true,
 					),
 					'fuss_stil'     => array(
 						'typ'   => 'radio',
 						'label' => __( 'Footer link style', 'fines-finest-widerrufsbutton' ),
 						'hilfe' => __( 'Bold stands out and has a large tap area (recommended). Like neighbours looks the same as the other links.', 'fines-finest-widerrufsbutton' ),
+						'experte' => true,
 						'wahl'  => array(
 							'fett'         => __( 'Bold (recommended)', 'fines-finest-widerrufsbutton' ),
 							'wie_nachbarn' => __( 'Like neighbouring links', 'fines-finest-widerrufsbutton' ),
@@ -582,7 +708,8 @@ class FFWB_Admin {
 				),
 			),
 			array(
-				'titel'  => __( 'Protection against misuse', 'fines-finest-widerrufsbutton' ),
+				'experte' => true,
+				'titel'   => __( 'Protection against misuse', 'fines-finest-widerrufsbutton' ),
 				'hilfe'  => __( 'Limits for automatic confirmations. Only change them if real withdrawals are being held back.', 'fines-finest-widerrufsbutton' ),
 				'felder' => array(
 					'bremse_ip_stunde'        => array(
@@ -669,17 +796,42 @@ class FFWB_Admin {
 		echo '<input type="hidden" name="action" value="ffwb_speichern">';
 		echo '<input type="hidden" name="ffwb[angebot][]" value="">';
 
+		// Felder für Fachleute kommen gesammelt in einen zugeklappten Bereich.
+		$experten = array();
 		foreach ( self::felder() as $abschnitt ) {
-			echo '<div class="ffwb-karte"><h2>' . esc_html( $abschnitt['titel'] ) . '</h2>';
-			if ( ! empty( $abschnitt['hilfe'] ) ) {
-				echo '<p class="description">' . esc_html( $abschnitt['hilfe'] ) . '</p>';
+			if ( ! empty( $abschnitt['experte'] ) ) {
+				$experten[] = $abschnitt;
+				continue;
 			}
-			echo '<table class="form-table" role="presentation"><tbody>';
+			$normal = array();
+			$fach   = array();
 			foreach ( $abschnitt['felder'] as $k => $f ) {
-				self::feld( $k, $f, $werte, isset( $fehler[ $k ] ) ? $fehler[ $k ] : '' );
+				if ( empty( $f['experte'] ) ) {
+					$normal[ $k ] = $f;
+				} else {
+					$fach[ $k ] = $f;
+				}
 			}
-			echo '</tbody></table></div>';
+			if ( $fach ) {
+				$experten[] = array(
+					'titel'  => $abschnitt['titel'],
+					'felder' => $fach,
+				);
+			}
+			self::abschnitt( $abschnitt['titel'], isset( $abschnitt['hilfe'] ) ? $abschnitt['hilfe'] : '', $normal, $werte, $fehler );
 		}
+		$offen = false;
+		foreach ( $experten as $abschnitt ) {
+			if ( array_intersect_key( $fehler, $abschnitt['felder'] ) || ( isset( $abschnitt['felder']['bremse_ip_stunde'] ) && preg_grep( '/^bremse_/', array_keys( $fehler ) ) ) ) {
+				$offen = true;
+			}
+		}
+		echo '<details class="ffwb-experten"' . ( $offen ? ' open' : '' ) . '><summary>' . esc_html__( 'For your online marketer', 'fines-finest-widerrufsbutton' ) . '</summary>';
+		echo '<p class="description">' . esc_html__( 'You normally do not need to change these fields.', 'fines-finest-widerrufsbutton' ) . '</p>';
+		foreach ( $experten as $abschnitt ) {
+			self::abschnitt( $abschnitt['titel'], isset( $abschnitt['hilfe'] ) ? $abschnitt['hilfe'] : '', $abschnitt['felder'], $werte, $fehler );
+		}
+		echo '</details>';
 		submit_button( __( 'Save settings', 'fines-finest-widerrufsbutton' ), 'primary', 'ffwb-speichern' );
 		echo '</form>';
 
@@ -702,6 +854,28 @@ class FFWB_Admin {
 		echo ' ';
 		submit_button( __( 'Switch off', 'fines-finest-widerrufsbutton' ), 'secondary', 'ffwb-test-aus', false );
 		echo '</p></form></div>';
+	}
+
+	/**
+	 * Ein Abschnitt mit Feldern als Karte.
+	 *
+	 * @param string $titel  Überschrift.
+	 * @param string $hilfe  Hilfetext.
+	 * @param array  $felder Felder.
+	 * @param array  $werte  Werte.
+	 * @param array  $fehler Fehler je Feld.
+	 */
+	protected static function abschnitt( $titel, $hilfe, $felder, $werte, $fehler ) {
+		echo '<div class="ffwb-karte"><h2>' . esc_html( $titel ) . '</h2>';
+		if ( '' !== $hilfe ) {
+			echo '<p class="description">' . esc_html( $hilfe ) . '</p>';
+		}
+		echo '<table class="form-table" role="presentation"><tbody>';
+		foreach ( $felder as $k => $f ) {
+			$fk = 0 === strpos( $k, 'bremse_' ) ? 'bremse_' . substr( $k, 7 ) : $k;
+			self::feld( $k, $f, $werte, isset( $fehler[ $fk ] ) ? $fehler[ $fk ] : '' );
+		}
+		echo '</tbody></table></div>';
 	}
 
 	/**
@@ -728,7 +902,11 @@ class FFWB_Admin {
 		if ( in_array( $f['typ'], array( 'radio', 'mehrfach' ), true ) ) {
 			echo esc_html( $f['label'] );
 		} else {
-			echo '<label for="' . esc_attr( $id ) . '">' . esc_html( $f['label'] ) . '</label>';
+			echo '<label for="' . esc_attr( $id ) . '">' . esc_html( $f['label'] );
+			if ( ! empty( $f['pflicht'] ) ) {
+				echo ' <span class="ffwb-pflicht">' . esc_html__( '(required)', 'fines-finest-widerrufsbutton' ) . '</span>';
+			}
+			echo '</label>';
 		}
 		echo '</th><td>';
 		switch ( $f['typ'] ) {
@@ -801,8 +979,15 @@ class FFWB_Admin {
 			wp_safe_redirect( self::url( 'einstellungen', array( 'ffwb_meldung' => 'fehler' ) ) );
 			exit;
 		}
+		$text_vorher = FFWB_Texte::seite();
 		FFWB_Settings::speichern( $erg['werte'] );
-		set_transient( 'ffwb_warnungen_' . get_current_user_id(), $erg['warnungen'], 600 );
+		$warn = (array) $erg['warnungen'];
+		// Der Seitentext steht fest in der Seite. Ändern ihn die neuen Angaben, bleibt die Seite beim alten Stand.
+		$seite = FFWB_Fuss::seite();
+		if ( $seite && FFWB_Texte::seite() !== $text_vorher ) {
+			$warn['seite_alt'] = 1;
+		}
+		set_transient( 'ffwb_warnungen_' . get_current_user_id(), $warn, 600 );
 		wp_safe_redirect( self::url( 'einstellungen', array( 'ffwb_meldung' => 'gespeichert' ) ) );
 		exit;
 	}
@@ -870,18 +1055,36 @@ class FFWB_Admin {
 		}
 		echo '</ul><div class="clear"></div>';
 
+		$liste = FFWB_Eintraege::liste( $status, $seite, $pro );
+		if ( ! $liste ) {
+			if ( '' === $status ) {
+				self::eintraege_leer();
+			} else {
+				echo '<p>' . esc_html__( 'No entries yet.', 'fines-finest-widerrufsbutton' ) . '</p>';
+			}
+			return;
+		}
+
+		echo '<div class="ffwb-eintraege-knoepfe">';
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="ffwb-export">';
 		wp_nonce_field( 'ffwb_export' );
 		echo '<input type="hidden" name="action" value="ffwb_export"><input type="hidden" name="status" value="' . esc_attr( $status ) . '">';
 		submit_button( __( 'Export as CSV', 'fines-finest-widerrufsbutton' ), 'secondary', 'ffwb-export', false );
 		echo '</form>';
-
-		$liste = FFWB_Eintraege::liste( $status, $seite, $pro );
-		if ( ! $liste ) {
-			echo '<p>' . esc_html__( 'No entries yet.', 'fines-finest-widerrufsbutton' ) . '</p>';
-			return;
+		$spam = FFWB_Eintraege::anzahl( 'spam' );
+		if ( $spam > 0 ) {
+			/* translators: %d: number of spam entries */
+			$frage = sprintf( _n( 'Delete %d spam entry for good? This cannot be undone.', 'Delete all %d spam entries for good? This cannot be undone.', $spam, 'fines-finest-widerrufsbutton' ), $spam );
+			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="ffwb-spam-loeschen" onsubmit="return window.confirm(' . esc_attr( wp_json_encode( $frage ) ) . ');">';
+			wp_nonce_field( 'ffwb_loeschen' );
+			echo '<input type="hidden" name="action" value="ffwb_loeschen"><input type="hidden" name="alle_spam" value="1">';
+			submit_button( __( 'Delete all spam entries', 'fines-finest-widerrufsbutton' ), 'delete', 'ffwb-spam-loeschen', false );
+			echo '</form>';
 		}
-		echo '<table class="widefat striped ffwb-tabelle"><thead><tr>';
+		echo '</div>';
+		echo '<p class="description">' . esc_html__( 'Spam entries are deleted automatically after 30 days. Real withdrawals stay: they are the proof of the withdrawal.', 'fines-finest-widerrufsbutton' ) . '</p>';
+
+		echo '<div class="ffwb-tabelle-huelle"><table class="widefat striped ffwb-tabelle ffwb-eintraege"><thead><tr>';
 		foreach ( array(
 			__( 'No.', 'fines-finest-widerrufsbutton' ),
 			__( 'Received', 'fines-finest-widerrufsbutton' ),
@@ -890,23 +1093,26 @@ class FFWB_Admin {
 			__( 'Contract', 'fines-finest-widerrufsbutton' ),
 			__( 'Confirmation', 'fines-finest-widerrufsbutton' ),
 			__( 'Source', 'fines-finest-widerrufsbutton' ),
+			__( 'Actions', 'fines-finest-widerrufsbutton' ),
 		) as $h ) {
 			echo '<th scope="col">' . esc_html( $h ) . '</th>';
 		}
 		echo '</tr></thead><tbody>';
 		foreach ( $liste as $z ) {
 			$name = trim( $z['vorname'] . ' ' . $z['nachname'] );
-			echo '<tr><td><a href="' . esc_url( self::url( 'eintraege', array( 'eintrag' => (int) $z['id'] ) ) ) . '">#' . (int) $z['id'] . '</a>' . ( 'spam' === $z['status'] ? ' <span class="ffwb-marke">' . esc_html__( 'Spam', 'fines-finest-widerrufsbutton' ) . '</span>' : '' ) . '</td>';
+			$link = self::url( 'eintraege', array( 'eintrag' => (int) $z['id'] ) );
+			echo '<tr><td><a href="' . esc_url( $link ) . '">#' . (int) $z['id'] . '</a>' . ( 'spam' === $z['status'] ? ' <span class="ffwb-marke">' . esc_html__( 'Spam', 'fines-finest-widerrufsbutton' ) . '</span>' : '' ) . '</td>';
 			echo '<td>' . esc_html( FFWB_Eintraege::zeit_lokal( $z['eingang_gmt'] ) ) . '</td>';
 			if ( 'fluent' === $z['quelle'] ) {
 				echo '<td colspan="3">' . self::fluent_link( (int) $z['fluent_entry_id'] ) . '</td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- fluent_link() escapt.
 			} else {
-				echo '<td>' . esc_html( $name ) . '</td><td>' . esc_html( $z['email'] ) . '</td><td>' . esc_html( $z['vertrag'] ) . '</td>';
+				echo '<td><a href="' . esc_url( $link ) . '">' . esc_html( '' !== $name ? $name : '#' . (int) $z['id'] ) . '</a></td><td>' . esc_html( $z['email'] ) . '</td><td>' . esc_html( $z['vertrag'] ) . '</td>';
 			}
 			echo '<td>' . esc_html( self::bestaetigung_text( $z ) ) . '</td>';
-			echo '<td>' . esc_html( 'fluent' === $z['quelle'] ? 'Fluent Forms' : __( 'Built-in form', 'fines-finest-widerrufsbutton' ) ) . '</td></tr>';
+			echo '<td>' . esc_html( 'fluent' === $z['quelle'] ? 'Fluent Forms' : __( 'Built-in form', 'fines-finest-widerrufsbutton' ) ) . '</td>';
+			echo '<td>' . self::loeschen_knopf( $z ) . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- loeschen_knopf() escapt.
 		}
-		echo '</tbody></table>';
+		echo '</tbody></table></div>';
 
 		$gesamt = FFWB_Eintraege::anzahl( $status );
 		if ( $gesamt > $pro ) {
@@ -921,6 +1127,66 @@ class FFWB_Admin {
 			}
 			echo '</p>';
 		}
+	}
+
+	/**
+	 * Hinweis, solange es keinen Eintrag gibt.
+	 */
+	protected static function eintraege_leer() {
+		echo '<div class="ffwb-karte ffwb-leer">';
+		echo '<p><strong>' . esc_html__( 'No withdrawal received yet. As soon as someone sends the form on your page "Vertrag widerrufen", the withdrawal appears here.', 'fines-finest-widerrufsbutton' ) . '</strong></p>';
+		if ( 'fluent' === FFWB_Formular::art() ) {
+			echo '<p>' . esc_html__( 'You use Fluent Forms. Withdrawals sent with it are also in Fluent Forms under Entries.', 'fines-finest-widerrufsbutton' ) . ' <a href="' . esc_url( admin_url( 'admin.php?page=fluent_forms&route=entries&form_id=' . (int) FFWB_Settings::get( 'formular_id' ) ) ) . '">' . esc_html__( 'Open Fluent Forms entries', 'fines-finest-widerrufsbutton' ) . '</a></p>';
+		}
+		echo '<p>' . esc_html__( 'Want to try it? Switch on the test copy in the Settings tab and send one withdrawal with your own email address.', 'fines-finest-widerrufsbutton' ) . ' <a href="' . esc_url( self::url( 'einstellungen' ) . '#ffwb-test' ) . '">' . esc_html__( 'Test copy', 'fines-finest-widerrufsbutton' ) . '</a></p>';
+		echo '</div>';
+	}
+
+	/**
+	 * Knopf „Löschen“ für einen Eintrag (mit Rückfrage).
+	 *
+	 * @param array $z Zeile.
+	 * @return string HTML.
+	 */
+	protected static function loeschen_knopf( $z ) {
+		if ( 'spam' === $z['status'] ) {
+			/* translators: %d: entry number */
+			$frage = sprintf( __( 'Delete spam entry #%d for good? This cannot be undone.', 'fines-finest-widerrufsbutton' ), (int) $z['id'] );
+		} else {
+			/* translators: %d: entry number */
+			$frage = sprintf( __( 'Delete entry #%d for good? It is the proof of a withdrawal. Only delete it once you no longer need it as proof. This cannot be undone.', 'fines-finest-widerrufsbutton' ), (int) $z['id'] );
+		}
+		/* translators: %d: entry number */
+		$label = sprintf( __( 'Delete entry #%d', 'fines-finest-widerrufsbutton' ), (int) $z['id'] );
+		return '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="ffwb-loeschen" onsubmit="return window.confirm(' . esc_attr( wp_json_encode( $frage ) ) . ');">'
+			. wp_nonce_field( 'ffwb_loeschen', '_wpnonce', true, false )
+			. '<input type="hidden" name="action" value="ffwb_loeschen"><input type="hidden" name="eintrag" value="' . (int) $z['id'] . '">'
+			. '<button type="submit" class="button-link button-link-delete" aria-label="' . esc_attr( $label ) . '">' . esc_html__( 'Delete', 'fines-finest-widerrufsbutton' ) . '</button></form>';
+	}
+
+	/**
+	 * Löschen eines Eintrags oder aller Spam-Einträge.
+	 */
+	public static function loeschen() {
+		check_admin_referer( 'ffwb_loeschen' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'You are not allowed to do this.', 'fines-finest-widerrufsbutton' ), 403 );
+		}
+		if ( ! empty( $_POST['alle_spam'] ) ) {
+			$n = FFWB_Eintraege::spam_loeschen();
+		} else {
+			$n = FFWB_Eintraege::loeschen( isset( $_POST['eintrag'] ) ? absint( $_POST['eintrag'] ) : 0 );
+		}
+		wp_safe_redirect(
+			self::url(
+				'eintraege',
+				array(
+					'ffwb_meldung' => 'geloescht',
+					'ffwb_anzahl'  => (int) $n,
+				)
+			)
+		);
+		exit;
 	}
 
 	/**
@@ -948,6 +1214,9 @@ class FFWB_Admin {
 		}
 		if ( 'spam' === $z['status'] ) {
 			return __( 'not sent (spam)', 'fines-finest-widerrufsbutton' );
+		}
+		if ( 'zeit' === $z['gebremst'] ) {
+			return __( 'not sent (sent unusually fast or without a valid time stamp), please confirm by hand', 'fines-finest-widerrufsbutton' );
 		}
 		if ( '' !== $z['gebremst'] ) {
 			return __( 'not sent (limit reached), please confirm by hand', 'fines-finest-widerrufsbutton' );
@@ -1018,7 +1287,7 @@ class FFWB_Admin {
 		$out = fopen( 'php://output', 'w' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
 		fwrite( $out, "\xEF\xBB\xBF" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
 		foreach ( $zeilen as $z ) {
-			fputcsv( $out, $z, ';', '"', '\\' );
+			fputcsv( $out, $z, ';', '"', '' );
 		}
 		fclose( $out ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 		exit;
@@ -1100,6 +1369,15 @@ class FFWB_Admin {
 				return esc_html__( 'The built-in form cannot store entries: the database table is missing.', 'fines-finest-widerrufsbutton' );
 			case 'formular_nicht_auf_seite':
 				return esc_html__( 'The form was not found on the page. Add the block "Withdrawal button" or the shortcode [fines_finest_widerrufsbutton]. With page builders this check may be wrong.', 'fines-finest-widerrufsbutton' );
+			case 'formular_unklar':
+				return esc_html__( 'Your page seems to be built with a page builder. The plugin cannot check whether the form is on it. Open the page and look for yourself.', 'fines-finest-widerrufsbutton' );
+			case 'fluent_ersatz':
+				$grund = isset( $z['grund'] ) ? self::status_text(
+					array(
+						'code' => $z['grund'],
+					)
+				) : '';
+				return $grund . ' ' . esc_html__( 'So that visitors can still withdraw, your page shows the plugin\'s own form instead.', 'fines-finest-widerrufsbutton' );
 			case 'fluent_aus':
 				return esc_html__( 'Fluent Forms is not active.', 'fines-finest-widerrufsbutton' );
 			case 'fluent_keine_id':
@@ -1117,7 +1395,7 @@ class FFWB_Admin {
 			case 'smtp_hook':
 				return esc_html__( 'Another plugin changes the email sending. This is probably an SMTP setup. Send a test to a Gmail address to be sure.', 'fines-finest-widerrufsbutton' );
 			case 'smtp_keins':
-				return esc_html__( 'No SMTP plugin found. Without SMTP the confirmation often does not reach Gmail. Set up FluentSMTP or WP Mail SMTP with the mailbox.', 'fines-finest-widerrufsbutton' );
+				return esc_html__( 'No mail plugin found. Without one, many confirmation emails land in spam or never arrive, especially at Gmail. A mail plugin such as FluentSMTP or WP Mail SMTP sends the emails through your real mailbox. If you are not sure how to set it up, ask your online marketer.', 'fines-finest-widerrufsbutton' );
 			case 'einstellungen_ok':
 				return esc_html__( 'Settings are complete.', 'fines-finest-widerrufsbutton' );
 			case 'einstellungen_fehlen':
@@ -1126,7 +1404,7 @@ class FFWB_Admin {
 			case 'fuss_live':
 				return esc_html__( 'The footer link "Vertrag widerrufen" is visible to everyone.', 'fines-finest-widerrufsbutton' );
 			case 'fuss_redaktion':
-				return esc_html__( 'The footer link is only visible to editors so far, with the reason in brackets.', 'fines-finest-widerrufsbutton' );
+				return esc_html__( 'Visitors do not see the footer link "Vertrag widerrufen" yet. You see it while logged in: scroll to the very bottom of your website. Behind the link it says in brackets what is still missing. Once that is fixed, everyone sees the link.', 'fines-finest-widerrufsbutton' );
 			case 'fuss_keine_seite':
 				return esc_html__( 'No footer link yet: the page is missing.', 'fines-finest-widerrufsbutton' );
 			case 'last_keiner':
@@ -1181,6 +1459,8 @@ class FFWB_Admin {
 		}
 		if ( ! empty( $l['spam'] ) ) {
 			$g = __( 'marked as spam', 'fines-finest-widerrufsbutton' );
+		} elseif ( isset( $l['gebremst'] ) && 'zeit' === $l['gebremst'] ) {
+			$g = __( 'sent unusually fast or without a valid time stamp', 'fines-finest-widerrufsbutton' );
 		} elseif ( ! empty( $l['gebremst'] ) ) {
 			$g = __( 'limit against misuse reached', 'fines-finest-widerrufsbutton' );
 		} else {

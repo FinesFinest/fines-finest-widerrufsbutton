@@ -70,7 +70,7 @@ class FFWB_Test {
 
 	public static function bremse_leeren() {
 		global $wpdb;
-		$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE '\\_transient\\_ffwb\\_rl\\_%' OR option_name LIKE '\\_transient\\_timeout\\_ffwb\\_rl\\_%'" );
+		$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE 'ffwb\\_rl\\_%' OR option_name LIKE '\\_transient\\_ffwb\\_doppelt\\_%' OR option_name LIKE '\\_transient\\_timeout\\_ffwb\\_doppelt\\_%'" );
 		wp_cache_flush();
 	}
 
@@ -108,7 +108,7 @@ class FFWB_Test {
 				'ffwb_email'    => $mail,
 				'ffwb_vertrag'  => 'Kurs Frühling',
 				'ffwb_datum'    => '01.03.2026',
-				'ffwb_website'  => '',
+				'ffwb_zusatz'   => '',
 				'ffwb_ts'       => $ts,
 				'ffwb_tsig'     => FFWB_Formular::signatur( 'ts|' . $ts ),
 			),
@@ -289,7 +289,7 @@ try {
 	FFWB_Test::$mails    = array();
 	FFWB_Test::$aktionen = 0;
 	delete_option( 'ffwb_offen' );
-	$r = FFWB_Test::eingang( 'spam1@beispiel-kundin.example', '203.0.113.20', array( 'ffwb_website' => 'http://spam' ) );
+	$r = FFWB_Test::eingang( 'spam1@beispiel-kundin.example', '203.0.113.20', array( 'ffwb_zusatz' => 'http://spam' ) );
 	FFWB_Test::gleich( $r['ok'], true, 'Spam Fallenfeld: stiller Erfolg' );
 	$e = FFWB_Eintraege::holen( $r['id'] );
 	FFWB_Test::pruef( $e && 'spam' === $e['status'] && 0 === (int) $e['bestaetigung'], 'Spam markiert' );
@@ -297,14 +297,42 @@ try {
 	FFWB_Test::gleich( FFWB_Test::$aktionen, 0, 'Spam: keine Action' );
 	$off = get_option( 'ffwb_offen' );
 	FFWB_Test::pruef( is_array( $off ) && 1 === count( $off ), 'Spam im Sammelbericht' );
+	// F5/S6: Zu schnell oder ohne gültige Signatur ist kein Spam. Der Widerruf zählt, die Bestätigung kommt von Hand.
 	$ts = (string) FFWB_Kern::now();
 	$r  = FFWB_Test::eingang( 'spam2@beispiel-kundin.example', '203.0.113.21', array( 'ffwb_ts' => $ts, 'ffwb_tsig' => FFWB_Formular::signatur( 'ts|' . $ts ) ) );
 	$e  = FFWB_Eintraege::holen( $r['id'] );
-	FFWB_Test::pruef( $r['ok'] && $e && 'spam' === $e['status'], 'Spam zu schnell' );
+	FFWB_Test::pruef( $r['ok'] && $e && 'eingang' === $e['status'] && 'zeit' === $e['gebremst'] && 0 === (int) $e['bestaetigung'], 'F5: zu schnell = Eingang ohne automatische Bestätigung' );
+	FFWB_Test::gleich( $r['gesendet'], false, 'F5: zu schnell, Danke-Text ohne Bestätigung' );
 	$r = FFWB_Test::eingang( 'spam3@beispiel-kundin.example', '203.0.113.22', array( 'ffwb_tsig' => 'falsch' ) );
 	$e = FFWB_Eintraege::holen( $r['id'] );
-	FFWB_Test::pruef( $r['ok'] && $e && 'spam' === $e['status'], 'Spam falsche Signatur' );
-	FFWB_Test::gleich( count( FFWB_Test::$mails ), 0, 'Spam gesamt: keine Mail' );
+	FFWB_Test::pruef( $r['ok'] && $e && 'eingang' === $e['status'] && 'zeit' === $e['gebremst'], 'S6: falsche Signatur = Eingang, Bestätigung von Hand' );
+	FFWB_Test::gleich( count( FFWB_Test::$mails ), 0, 'Spam und Zeitprüfung: keine Mail' );
+	FFWB_Test::gleich( count( get_option( 'ffwb_offen', array() ) ), 3, 'Zeitprüfung im Sammelbericht' );
+	// S6: ffwb_ts ohne Signatur zählt nicht, eine gültige Signatur älter als 24 Stunden gilt als normal.
+	$alt = (string) ( FFWB_Kern::now() - 2 * DAY_IN_SECONDS );
+	$q   = array( 'ffwb_ts' => $alt, 'ffwb_tsig' => FFWB_Formular::signatur( 'ts|' . $alt ) );
+	FFWB_Test::gleich( FFWB_Formular::zeit_pruefen( $q ), false, 'S6: Seite aus dem Cache (älter als 24 Stunden) zählt als normal' );
+	FFWB_Test::gleich( FFWB_Formular::ts_gueltig( $q ), '', 'S6: alter Zeitstempel zählt nicht für die Mindestzeit' );
+	FFWB_Test::gleich( FFWB_Formular::ts_gueltig( array( 'ffwb_ts' => (string) ( FFWB_Kern::now() - 60 ) ) ), '', 'S6: Zeitstempel ohne Signatur zählt nicht' );
+	$jung = (string) ( FFWB_Kern::now() - 60 );
+	FFWB_Test::gleich( FFWB_Formular::ts_gueltig( array( 'ffwb_ts' => $jung, 'ffwb_tsig' => FFWB_Formular::signatur( 'ts|' . $jung ) ) ), $jung, 'S6: gültiger Zeitstempel zählt' );
+	FFWB_Test::$mails = array();
+	$r = FFWB_Test::eingang( 'cache@beispiel-kundin.example', '203.0.113.23', $q );
+	FFWB_Test::pruef( $r['ok'] && $r['gesendet'] && 1 === count( FFWB_Test::bestaetigungen() ), 'S6: Eingang von alter Seite bekommt die Bestätigung' );
+
+	// S8: Dieselben Angaben zweimal (Doppelklick): ein Eintrag, eine Mail.
+	FFWB_Test::$mails = array();
+	$r1 = FFWB_Test::eingang( 'doppelt@beispiel-kundin.example', '203.0.113.24' );
+	$r2 = FFWB_Test::eingang( 'doppelt@beispiel-kundin.example', '203.0.113.24' );
+	FFWB_Test::pruef( $r1['ok'] && $r2['ok'] && $r2['doppelt'] && (int) $r1['id'] === (int) $r2['id'] && $r2['gesendet'], 'S8: Doppelklick gibt dasselbe Ergebnis' );
+	FFWB_Test::gleich( count( FFWB_Test::bestaetigungen() ), 1, 'S8: nur eine Bestätigung' );
+	FFWB_Test::gleich( (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->prefix}ffwb_eintraege WHERE email = %s", 'doppelt@beispiel-kundin.example' ) ), 1, 'S8: nur ein Eintrag' );
+	$r3 = FFWB_Test::eingang( 'doppelt@beispiel-kundin.example', '203.0.113.24', array( 'ffwb_vertrag' => 'Anderer Kurs' ) );
+	FFWB_Test::pruef( $r3['ok'] && ! $r3['doppelt'], 'S8: andere Angaben gelten als neuer Widerruf' );
+	FFWB_Test::$jetzt = time() + 16 * MINUTE_IN_SECONDS;
+	$r4 = FFWB_Test::eingang( 'doppelt@beispiel-kundin.example', '203.0.113.24' );
+	FFWB_Test::pruef( $r4['ok'] && ! $r4['doppelt'], 'S8: nach 15 Minuten wieder neu' );
+	FFWB_Test::$jetzt = 0;
 
 	// ------------------------------------------------------------------ 8. Bremse
 	FFWB_Test::bremse_leeren();
@@ -391,13 +419,46 @@ try {
 	$z  = FFWB_Eintraege::csv_zeilen( '' );
 	$treffer = array_values( array_filter( $z, function ( $r ) { return in_array( 'csv@beispiel-kundin.example', $r, true ); } ) );
 	FFWB_Test::pruef( isset( $treffer[0] ) && in_array( "'=HYPERLINK(\"x\")", $treffer[0], true ) && in_array( "'@x", $treffer[0], true ), 'CSV-Zeile neutralisiert' );
+	// S1: Leerraum vor dem Zeichen und ein Backslash vor dem Anführungszeichen.
+	FFWB_Test::gleich( FFWB_Eintraege::csv_zelle( ' =1+1' ), "' =1+1", 'S1: Leerzeichen vor =' );
+	FFWB_Test::gleich( FFWB_Eintraege::csv_zelle( "\n=1+1" ), "'\n=1+1", 'S1: Zeilenumbruch vor =' );
+	$boese = 'Kurs\\";=HYPERLINK("https://evil.example","klick")';
+	$fh    = fopen( 'php://temp', 'w+' );
+	fputcsv( $fh, array( FFWB_Eintraege::csv_zelle( 'Erika' ), FFWB_Eintraege::csv_zelle( $boese ) ), ';', '"', '' );
+	rewind( $fh );
+	$zeile = stream_get_contents( $fh );
+	fclose( $fh );
+	$zellen = str_getcsv( trim( $zeile ), ';', '"', '' );
+	$start  = array_filter( $zellen, function ( $z ) { return '' !== $z && in_array( $z[0], array( '=', '+', '-', '@' ), true ); } );
+	FFWB_Test::pruef( 2 === count( $zellen ) && ! $start && $boese === $zellen[1], 'S1: Backslash-Anführungszeichen bricht nicht aus der Zelle aus', $zeile );
 
 	// ------------------------------------------------------------------ 12. Datenschutz-Werkzeuge
 	$ex = FFWB_Privacy::exportieren( 'kundin@beispiel-kundin.example', 1 );
 	FFWB_Test::pruef( count( $ex['data'] ) >= 1 && $ex['done'], 'Export findet Einträge' );
 	$er = FFWB_Privacy::loeschen( 'kundin@beispiel-kundin.example', 1 );
-	FFWB_Test::pruef( false === $er['items_removed'] && true === $er['items_retained'] && $er['messages'], 'Eraser löscht nicht, meldet aufbewahrt' );
+	FFWB_Test::pruef( false === $er['items_removed'] && true === $er['items_retained'] && $er['messages'], 'Eraser löscht keinen echten Widerruf, meldet aufbewahrt' );
 	FFWB_Test::pruef( null !== FFWB_Eintraege::holen( $id ), 'Eintrag nach Eraser noch da' );
+	// S2: Spam derselben Adresse löscht der Eraser, echte Widerrufe bleiben.
+	$sp = FFWB_Eintraege::anlegen( array( 'vorname' => 'S', 'nachname' => 'P', 'email' => 'kundin@beispiel-kundin.example', 'vertrag' => 'x', 'status' => 'spam', 'quelle' => 'eigen' ) );
+	$er = FFWB_Privacy::loeschen( 'kundin@beispiel-kundin.example', 1 );
+	FFWB_Test::pruef( true === $er['items_removed'] && true === $er['items_retained'] && null === FFWB_Eintraege::holen( $sp ), 'S2: Eraser löscht Spam der Adresse' );
+	FFWB_Test::pruef( (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->prefix}ffwb_eintraege WHERE email = %s AND status <> 'spam'", 'kundin@beispiel-kundin.example' ) ) >= 1, 'S2: echter Widerruf bleibt nach Eraser' );
+
+	// S2: Spam älter als 30 Tage räumt der tägliche Lauf weg, jüngeren Spam und echte Widerrufe nicht.
+	$alt_spam  = FFWB_Eintraege::anlegen( array( 'vorname' => 'A', 'nachname' => 'S', 'email' => 'altspam@beispiel-kundin.example', 'vertrag' => 'x', 'status' => 'spam', 'quelle' => 'eigen' ) );
+	$neu_spam  = FFWB_Eintraege::anlegen( array( 'vorname' => 'N', 'nachname' => 'S', 'email' => 'neuspam@beispiel-kundin.example', 'vertrag' => 'x', 'status' => 'spam', 'quelle' => 'eigen' ) );
+	$alt_echt  = FFWB_Eintraege::anlegen( array( 'vorname' => 'A', 'nachname' => 'E', 'email' => 'altecht@beispiel-kundin.example', 'vertrag' => 'x', 'status' => 'eingang', 'quelle' => 'eigen' ) );
+	$wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->prefix}ffwb_eintraege SET eingang_gmt = %s WHERE id IN (%d, %d)", gmdate( 'Y-m-d H:i:s', time() - 31 * DAY_IN_SECONDS ), $alt_spam, $alt_echt ) );
+	FFWB_Install::aufraeumen();
+	FFWB_Test::pruef( null === FFWB_Eintraege::holen( $alt_spam ) && null !== FFWB_Eintraege::holen( $neu_spam ) && null !== FFWB_Eintraege::holen( $alt_echt ), 'S2: täglicher Lauf löscht nur Spam älter als 30 Tage' );
+	FFWB_Test::pruef( (bool) wp_next_scheduled( 'ffwb_spam_aufraeumen' ), 'S2: täglicher Lauf ist geplant' );
+
+	// S2: Löschen im Backend (einzeln und alle Spam-Einträge).
+	FFWB_Test::gleich( FFWB_Eintraege::loeschen( $neu_spam ), 1, 'S2: einzelnen Eintrag löschen' );
+	FFWB_Eintraege::anlegen( array( 'vorname' => 'X', 'nachname' => 'S', 'email' => 'x1@beispiel-kundin.example', 'vertrag' => 'x', 'status' => 'spam', 'quelle' => 'eigen' ) );
+	FFWB_Eintraege::anlegen( array( 'vorname' => 'Y', 'nachname' => 'S', 'email' => 'x2@beispiel-kundin.example', 'vertrag' => 'x', 'status' => 'spam', 'quelle' => 'eigen' ) );
+	$weg = FFWB_Eintraege::spam_loeschen();
+	FFWB_Test::pruef( $weg >= 2 && 0 === (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}ffwb_eintraege WHERE status = 'spam'" ) && null !== FFWB_Eintraege::holen( $alt_echt ), 'S2: alle Spam-Einträge gelöscht, echte bleiben', (string) $weg );
 
 	// ------------------------------------------------------------------ 13. Einrichtungsknopf idempotent (eigenes Formular)
 	$slug = 'ffwb-testseite-' . wp_generate_password( 6, false, false );
@@ -441,6 +502,9 @@ try {
 		FFWB_Test::gleich( (int) FFWB_Settings::get( 'formular_id' ), (int) $f1['id'], 'Formular-Nummer gespeichert' );
 		$f2 = FFWB_Einrichtung::fluent_formular();
 		FFWB_Test::gleich( $f2['code'], 'formular_da', 'Zweiter Klick: Formular da' );
+		FFWB_Test::gleich( FFWB_Formular::art(), 'fluent', 'Fluent-Formular da: Fluent aktiv' );
+		$r = FFWB_Test::eingang( 'nicht-eigen@beispiel-kundin.example', '203.0.113.119' );
+		FFWB_Test::gleich( $r['ok'], false, 'Eigenes Formular nimmt nicht an, solange das Fluent-Formular da ist' );
 		FFWB_Test::einrichten( array( 'seite_slug' => $slug, 'formular' => 'fluent', 'formular_id' => 0 ) );
 		$f3 = FFWB_Einrichtung::fluent_formular();
 		FFWB_Test::gleich( $f3['code'], 'formular_gefunden', 'Ohne Nummer: per Titel gefunden' );
@@ -466,12 +530,149 @@ try {
 		echo "Hinweis: Fluent Forms nicht aktiv, Fluent-Tests übersprungen.\n";
 	}
 
-	// Fluent gewählt, Fluent aus: kein Fehler.
+	// F1: Fluent gewählt, Formular gelöscht oder Fluent aus: das eigene Formular springt ein.
 	FFWB_Test::einrichten( array( 'formular' => 'fluent', 'formular_id' => 424242 ) );
+	FFWB_Test::gleich( FFWB_Formular::art(), 'eigen', 'F1: fehlendes Fluent-Formular, eigenes Formular aktiv' );
+	FFWB_Test::gleich( FFWB_Formular::ersatz(), true, 'F1: Ersatz erkannt' );
 	$s = FFWB_Status::pruefungen();
-	FFWB_Test::pruef( in_array( $s['formular']['code'], array( 'fluent_fehlt', 'fluent_aus', 'formular_nicht_auf_seite' ), true ), 'Fluent fehlendes Formular erkannt', $s['formular']['code'] );
+	FFWB_Test::pruef( 'fluent_ersatz' === $s['formular']['code'] && false === $s['formular']['ok'], 'F1: Status meldet den Ersatz', $s['formular']['code'] );
+	FFWB_Test::bremse_leeren();
 	$r = FFWB_Test::eingang( 'z@beispiel-kundin.example', '203.0.113.130' );
-	FFWB_Test::gleich( $r['ok'], false, 'Eigenes Formular nimmt nicht an, wenn Fluent gewählt' );
+	FFWB_Test::gleich( $r['ok'], true, 'F1: eigenes Formular nimmt an, solange Fluent fehlt' );
+	$html = apply_filters( 'the_content', '<!-- wp:shortcode -->[fluentform id="424242"]<!-- /wp:shortcode -->' );
+	FFWB_Test::pruef( false !== strpos( $html, 'ffwb-form' ) || false !== strpos( $html, 'name="ffwb_zusatz"' ), 'F1: Fluent-Shortcode auf der Seite zeigt das eigene Formular' );
+	$admin = get_users( array( 'role' => 'administrator', 'number' => 1 ) );
+	wp_set_current_user( $admin[0]->ID );
+	require_once ABSPATH . 'wp-admin/includes/class-wp-screen.php';
+	require_once ABSPATH . 'wp-admin/includes/screen.php';
+	set_current_screen( 'toplevel_page_ffwb' );
+	ob_start();
+	FFWB_Admin::hinweise();
+	FFWB_Test::pruef( false !== strpos( ob_get_clean(), 'ffwb-hinweis-ersatz' ), 'F1: Hinweis im Backend' );
+	$GLOBALS['current_screen'] = null;
+	wp_set_current_user( 0 );
+	ob_start();
+	FFWB_Fuss::ausgabe();
+	FFWB_Test::pruef( false !== strpos( ob_get_clean(), 'href=' ), 'F1: Fußlink bleibt' );
+
+	// F2: Seite wird über die gemerkte Nummer gefunden, auch wenn ihre Adresse geändert wurde.
+	wp_update_post( array( 'ID' => $a['seite']['id'], 'post_name' => $slug . '-neu' ) );
+	FFWB_Test::gleich( FFWB_Fuss::seite() ? (int) FFWB_Fuss::seite()->ID : 0, (int) $a['seite']['id'], 'F2: Seite über ffwb_seite_id gefunden' );
+	FFWB_Test::einrichten( array( 'seite_slug' => $slug ) );
+	$b3 = FFWB_Einrichtung::ausfuehren();
+	FFWB_Test::pruef( 'seite_da' === $b3['seite']['code'] && (int) $b3['seite']['id'] === (int) $a['seite']['id'], 'F2: keine zweite Seite nach Adressänderung' );
+	FFWB_Test::pruef( false !== strpos( FFWB_Texte::seiten_adresse(), $slug . '-neu' ), 'F2: Belehrung nennt die echte Adresse', FFWB_Texte::seiten_adresse() );
+	delete_option( 'ffwb_seite_id' );
+	wp_update_post( array( 'ID' => $a['seite']['id'], 'post_name' => $slug ) );
+	FFWB_Test::gleich( FFWB_Fuss::seite() ? (int) FFWB_Fuss::seite()->ID : 0, (int) $a['seite']['id'], 'F2: ohne Nummer über die Adresse gefunden' );
+
+	// F3: E-Mail-Adressen.
+	FFWB_Test::gleich( FFWB_Kern::email( 'erika.muster+kurs@beispiel-kundin.example' ), 'erika.muster+kurs@beispiel-kundin.example', 'F3: Plus-Adresse' );
+	FFWB_Test::gleich( FFWB_Kern::email( 'erika@beispiel' ), '', 'F3: ohne Punkt in der Domain abgelehnt' );
+	FFWB_Test::gleich( FFWB_Kern::email( 'eri ka@beispiel-kundin.example' ), '', 'F3: Leerzeichen abgelehnt' );
+	if ( function_exists( 'idn_to_ascii' ) ) {
+		FFWB_Test::gleich( FFWB_Formular::email_ascii( 'erika@müller-test.example' ), 'erika@xn--mller-test-9db.example', 'F3: Umlaut-Domain in Punycode' );
+		$w = FFWB_Formular::werte( array( 'ffwb_vorname' => 'E', 'ffwb_nachname' => 'M', 'ffwb_email' => 'erika@müller-test.example', 'ffwb_vertrag' => 'K' ) );
+		FFWB_Test::gleich( FFWB_Formular::pruefen( $w ), array(), 'F3: Umlaut-Domain angenommen' );
+	} else {
+		echo "Hinweis: intl fehlt, Punycode-Test übersprungen.\n";
+	}
+
+	// U1: Seite anlegen erst nach den Pflichtangaben.
+	FFWB_Settings::speichern( FFWB_Settings::defaults() );
+	FFWB_Settings::reset();
+	FFWB_Test::gleich( FFWB_Admin::gesperrt(), true, 'U1: Seite anlegen gesperrt ohne Pflichtangaben' );
+	FFWB_Test::einrichten();
+	FFWB_Test::gleich( FFWB_Admin::gesperrt(), false, 'U1: nach den Pflichtangaben frei' );
+
+	// U2: „bei mir“ und „bei uns“ in der Datenschutzerklärung.
+	FFWB_Test::einrichten( array( 'absender' => 'ich', 'ansprache' => 'sie' ) );
+	$ds = wp_strip_all_tags( FFWB_Texte::text( 'datenschutz' ) );
+	FFWB_Test::pruef( false !== strpos( $ds, 'bei mir' ) && false === strpos( $ds, 'bei uns' ), 'U2: ich-Form sagt bei mir' );
+	FFWB_Test::pruef( false !== strpos( $ds, 'nach 30 Tagen' ) && false !== strpos( $ds, 'Danach lösche ich sie' ), 'S2: Datenschutz nennt die Löschung' );
+	FFWB_Test::einrichten( array( 'absender' => 'wir', 'ansprache' => 'sie' ) );
+	$ds = wp_strip_all_tags( FFWB_Texte::text( 'datenschutz' ) );
+	FFWB_Test::pruef( false !== strpos( $ds, 'bei uns' ) && false === strpos( $ds, 'bei mir' ), 'U2: wir-Form sagt bei uns' );
+
+	// S4: Flut von einer Verbindung: ab dem Dreifachen der Grenze nichts speichern.
+	FFWB_Test::einrichten();
+	FFWB_Test::bremse_leeren();
+	FFWB_Test::$jetzt = time();
+	$max  = 3 * (int) FFWB_Settings::get( 'bremse' )['ip_stunde'];
+	$vor  = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}ffwb_eintraege" );
+	$flut = 0;
+	for ( $i = 1; $i <= $max + 2; $i++ ) {
+		$r = FFWB_Test::eingang( "flut$i@beispiel-kundin.example", '203.0.113.140' );
+		if ( ! empty( $r['flut'] ) ) {
+			++$flut;
+		}
+	}
+	FFWB_Test::gleich( $flut, 2, 'S4: Flut ab dem Dreifachen der Grenze abgewiesen' );
+	FFWB_Test::gleich( (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}ffwb_eintraege" ) - $vor, $max, 'S4: abgewiesene Flut speichert nichts' );
+	FFWB_Test::$jetzt = 0;
+	// S4: Sammelbericht nennt, dass mehr als 500 offen sind.
+	update_option( 'ffwb_offen_mehr', 42, false );
+	FFWB_Test::pruef( false !== strpos( FFWB_Texte::sammelbericht( array( 'Zeile' ), false, true, 42 )['text'], '42 weitere' ), 'S4: Sammelbericht nennt die Zahl über 500' );
+	delete_option( 'ffwb_offen_mehr' );
+
+	// S3: Updater nimmt nur Pakete aus den eigenen GitHub-Releases.
+	$p = FFWB_Updater::PAKET . 'v1.2.3/fines-finest-widerrufsbutton.zip';
+	FFWB_Test::gleich( FFWB_Updater::gueltig( array( 'version' => '1.2.3', 'package' => $p ) ), true, 'S3: eigenes Release gültig' );
+	FFWB_Test::gleich( FFWB_Updater::gueltig( array( 'version' => '1.2.3', 'package' => 'https://evil.example/x.zip' ) ), false, 'S3: fremde Adresse abgelehnt' );
+	FFWB_Test::gleich( FFWB_Updater::gueltig( array( 'version' => '1.2.3', 'package' => 'https://github.com/Andere/fines-finest-widerrufsbutton/releases/download/v1/x.zip' ) ), false, 'S3: fremdes Repo abgelehnt' );
+	FFWB_Test::gleich( FFWB_Updater::gueltig( array( 'version' => '1.2.3', 'package' => FFWB_Updater::PAKET . '../../x.zip' ) ), false, 'S3: .. im Pfad abgelehnt' );
+	FFWB_Test::gleich( FFWB_Updater::gueltig( array( 'version' => '1.2.3-beta', 'package' => $p ) ), false, 'S3: Version mit Zusatz abgelehnt' );
+	FFWB_Test::gleich( FFWB_Updater::gueltig( array( 'version' => '9.9', 'package' => $p ) ), false, 'S3: unvollständige Version abgelehnt' );
+	// Ungültiger Cache wird verworfen, Fehler 30 Minuten gemerkt (kein Netz im Test).
+	$netz = 0;
+	$nein = function ( $pre, $args, $url ) use ( &$netz ) {
+		if ( false !== strpos( $url, 'api.github.com' ) ) {
+			++$netz;
+			return new WP_Error( 'test', 'kein Netz im Test' );
+		}
+		return $pre;
+	};
+	add_filter( 'pre_http_request', $nein, 10, 3 );
+	$alt_cache  = get_site_transient( FFWB_Updater::CACHE );
+	$alt_fehler = get_site_transient( FFWB_Updater::FEHLER );
+	set_site_transient( FFWB_Updater::CACHE, array( 'version' => '9.9.9', 'package' => 'https://evil.example/x.zip' ), 600 );
+	delete_site_transient( FFWB_Updater::FEHLER );
+	$r1 = FFWB_Updater::latest_release();
+	$r2 = FFWB_Updater::latest_release();
+	FFWB_Test::pruef( is_wp_error( $r1 ) && is_wp_error( $r2 ) && 1 === $netz, 'S3: ungültiger Cache verworfen, Fehler gemerkt, nur eine Abfrage', (string) $netz );
+	$t = new stdClass();
+	$t->response = array();
+	$t = FFWB_Updater::inject_update( $t );
+	FFWB_Test::pruef( empty( $t->response[ FFWB_Updater::basename() ] ), 'S3: kein Update aus ungültigen Daten' );
+	ob_start();
+	FFWB_Updater::status_zeile();
+	$h = ob_get_clean();
+	FFWB_Test::pruef( false !== strpos( $h, 'cannot check whether there is an update' ) || false !== strpos( $h, 'Gerade lässt sich nicht prüfen, ob es ein Update gibt' ), 'S3: verständliche Meldung im Status', $h );
+	remove_filter( 'pre_http_request', $nein, 10 );
+	delete_site_transient( FFWB_Updater::CACHE );
+	delete_site_transient( FFWB_Updater::FEHLER );
+	if ( false !== $alt_cache ) {
+		set_site_transient( FFWB_Updater::CACHE, $alt_cache, FFWB_Updater::CACHE_TIME );
+	}
+	if ( false !== $alt_fehler ) {
+		set_site_transient( FFWB_Updater::FEHLER, $alt_fehler, 30 * MINUTE_IN_SECONDS );
+	}
+	// Automatische Updates nur mit dem Recht update_plugins oder bei der Aktivierung.
+	$alt_an   = get_option( 'ffwb_auto_update_an' );
+	$alt_list = get_site_option( 'auto_update_plugins', array() );
+	delete_option( 'ffwb_auto_update_an' );
+	update_site_option( 'auto_update_plugins', array() );
+	wp_set_current_user( 0 );
+	FFWB_Updater::enable_auto_update_once();
+	FFWB_Test::pruef( ! get_option( 'ffwb_auto_update_an' ) && ! in_array( FFWB_Updater::basename(), (array) get_site_option( 'auto_update_plugins', array() ), true ), 'S3: ohne Recht keine Änderung' );
+	FFWB_Updater::enable_auto_update_once( true );
+	FFWB_Test::pruef( (bool) get_option( 'ffwb_auto_update_an' ) && in_array( FFWB_Updater::basename(), (array) get_site_option( 'auto_update_plugins', array() ), true ), 'S3: bei der Aktivierung eingeschaltet' );
+	update_site_option( 'auto_update_plugins', $alt_list );
+	if ( false === $alt_an ) {
+		delete_option( 'ffwb_auto_update_an' );
+	} else {
+		update_option( 'ffwb_auto_update_an', $alt_an, false );
+	}
 
 	// ------------------------------------------------------------------ 15. Admin-Ausgaben ohne Fehler
 	FFWB_Test::einrichten();
@@ -484,6 +685,36 @@ try {
 		$html = ob_get_clean();
 		FFWB_Test::pruef( strlen( $html ) > 500, "Reiter $t gibt aus" );
 	}
+	// U1: ohne Pflichtangaben und ohne Seite ist „Seite anlegen“ gesperrt, mit Seite gibt es „Seite öffnen“.
+	delete_option( 'ffwb_seite_id' );
+	FFWB_Settings::speichern( array_merge( FFWB_Settings::defaults(), array( 'seite_slug' => 'ffwb-gibt-es-nicht-' . strtolower( wp_generate_password( 6, false, false ) ) ) ) );
+	FFWB_Settings::reset();
+	$_GET['tab'] = 'einrichtung';
+	ob_start();
+	FFWB_Admin::seite();
+	$html = ob_get_clean();
+	FFWB_Test::pruef( false !== strpos( $html, 'id="ffwb-einrichten-gesperrt"' ) && false !== strpos( $html, 'disabled' ), 'U1: Seite anlegen gesperrt, mit Hinweis' );
+	FFWB_Test::einrichten( array( 'seite_slug' => $slug ) );
+	ob_start();
+	FFWB_Admin::seite();
+	$html = ob_get_clean();
+	FFWB_Test::pruef( false !== strpos( $html, 'id="ffwb-seite-oeffnen"' ) && false === strpos( $html, 'id="ffwb-einrichten-gesperrt"' ), 'U13: Seite öffnen, wenn es die Seite gibt' );
+	FFWB_Test::pruef( substr_count( $html, 'ffwb-kopieren' ) >= 2, 'U13: Kopierknöpfe im Reiter Einrichtung' );
+	// S2/U13: Löschknöpfe mit Rückfrage, Namen verlinkt.
+	$_GET['tab'] = 'eintraege';
+	ob_start();
+	FFWB_Admin::seite();
+	$html = ob_get_clean();
+	FFWB_Test::pruef( false !== strpos( $html, 'value="ffwb_loeschen"' ) && false !== strpos( $html, 'confirm(' ) && false !== strpos( $html, 'ffwb-tabelle-huelle' ), 'S2: Löschknöpfe mit Rückfrage in der Liste' );
+	FFWB_Test::pruef( (bool) preg_match( '/<a [^>]*eintrag=\d+[^>]*>[^<]*Erika/u', $html ), 'U13: Name führt zur Detailansicht' );
+	// U8: Text, wenn noch nichts eingegangen ist.
+	$leer = new ReflectionMethod( 'FFWB_Admin', 'eintraege_leer' );
+	$leer->setAccessible( true );
+	ob_start();
+	$leer->invoke( null );
+	$html = ob_get_clean();
+	FFWB_Test::pruef( false !== strpos( $html, 'Noch kein Widerruf eingegangen' ) || false !== strpos( $html, 'No withdrawal received yet' ), 'U8: Text ohne Einträge' );
+	FFWB_Test::einrichten();
 	$_GET['tab']     = 'eintraege';
 	$_GET['eintrag'] = $id;
 	ob_start();
@@ -502,7 +733,7 @@ try {
 
 	// Shortcode-Ausgabe.
 	$html = do_shortcode( '[fines_finest_widerrufsbutton]' );
-	FFWB_Test::pruef( false !== strpos( $html, 'name="ffwb_website"' ) && false !== strpos( $html, 'aria-describedby' ) && false !== strpos( $html, 'ffwb-schritt2' ), 'Shortcode gibt Formular aus' );
+	FFWB_Test::pruef( false !== strpos( $html, 'name="ffwb_zusatz"' ) && false !== strpos( $html, 'aria-describedby' ) && false !== strpos( $html, 'ffwb-schritt2' ), 'Shortcode gibt Formular aus' );
 	FFWB_Test::pruef( false === strpos( $html, '_wpnonce' ), 'Kein Nonce im Formular' );
 	FFWB_Test::gleich( apply_filters( 'ffwb_antwortvorlagen', array() ), array(), 'Filter ffwb_antwortvorlagen leer' );
 	FFWB_Test::gleich( (int) apply_filters( 'ffwb_loeschfrist_jahre', 3 ), 3, 'Filter ffwb_loeschfrist_jahre' );

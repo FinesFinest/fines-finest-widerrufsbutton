@@ -67,11 +67,30 @@ class FFWB_Fluent {
 	 * @return bool
 	 */
 	public static function formular_ok() {
-		static $ok = null;
-		if ( null === $ok ) {
-			$ok = 'published' === self::formular_status( (int) FFWB_Settings::get( 'formular_id' ) ) && shortcode_exists( 'fluentform' );
+		static $ok = array();
+		$fid = (int) FFWB_Settings::get( 'formular_id' );
+		if ( ! isset( $ok[ $fid ] ) ) {
+			$ok[ $fid ] = 'published' === self::formular_status( $fid ) && shortcode_exists( 'fluentform' );
 		}
-		return $ok;
+		return $ok[ $fid ];
+	}
+
+	/**
+	 * Speichert Fluent Forms keine IP-Adressen? Ja, wenn das Speichern in den globalen
+	 * Einstellungen von Fluent Forms ausgeschaltet ist, per Konstante oder per Filter.
+	 *
+	 * @return bool
+	 */
+	public static function ip_aus() {
+		if ( defined( 'FLUENTFROM_DISABLE_IP_LOGGING' ) && FLUENTFROM_DISABLE_IP_LOGGING ) {
+			return true;
+		}
+		$s = get_option( '_fluentform_global_form_settings', false );
+		if ( is_array( $s ) && ! empty( $s['misc']['isIpLogingDisabled'] ) ) {
+			return true;
+		}
+		$fid = (int) FFWB_Settings::get( 'formular_id' );
+		return (bool) apply_filters( 'fluentform/disable_ip_logging', false, $fid ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Filter von Fluent Forms, nur gelesen.
 	}
 
 	/**
@@ -140,11 +159,11 @@ class FFWB_Fluent {
 	 * Zwei Schritte und Gestaltung, nur auf der Formularseite.
 	 */
 	public static function assets() {
-		if ( FFWB_Plugin::still() || 'fluent' !== FFWB_Settings::get( 'formular' ) ) {
+		if ( FFWB_Plugin::still() || 'fluent' !== FFWB_Formular::art() ) {
 			return;
 		}
 		$fid = (int) FFWB_Settings::get( 'formular_id' );
-		if ( $fid < 1 || ! is_page( FFWB_Settings::get( 'seite_slug' ) ) ) {
+		if ( $fid < 1 || ! FFWB_Fuss::ist_seite() ) {
 			return;
 		}
 		$c   = FFWB_Settings::all();

@@ -17,8 +17,8 @@ jobs:
       matrix:
         php: [ '7.4', '8.0', '8.3' ]
     steps:
-      - uses: actions/checkout@v4
-      - uses: shivammathur/setup-php@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: ${{ matrix.php }}
           coverage: none
@@ -33,7 +33,7 @@ jobs:
     name: Plugin Check (ohne GitHub-Updater)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Fassung ohne Updater bauen
         run: |
           # Der GitHub-Updater ist fuer das Verzeichnis nicht erlaubt und meldet dort Fehler mit Absicht.
@@ -41,7 +41,7 @@ jobs:
           cp -r fines-finest-widerrufsbutton build/
           rm build/fines-finest-widerrufsbutton/includes/class-ffwb-updater.php
           sed -i '/^ \* Update URI:/d' build/fines-finest-widerrufsbutton/fines-finest-widerrufsbutton.php
-      - uses: wordpress/plugin-check-action@v1
+      - uses: wordpress/plugin-check-action@10857da14b6c2246d15402b3e69f777edcf8c12e # v1
         with:
           build-dir: build/fines-finest-widerrufsbutton
           ignore-warnings: true

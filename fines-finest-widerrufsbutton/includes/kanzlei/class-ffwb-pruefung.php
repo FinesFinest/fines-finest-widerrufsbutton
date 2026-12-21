@@ -573,6 +573,62 @@ class FFWB_Pruefung {
 	}
 
 	/**
+	 * Name einer Prüfstelle, abgesichert (ein fehlerhafter Adapter bricht die Seite nicht ab).
+	 *
+	 * @param FFWB_Pruefstelle|null $s Prüfstelle.
+	 * @return string
+	 */
+	public static function stelle_name( $s ) {
+		if ( ! $s instanceof FFWB_Pruefstelle ) {
+			return '';
+		}
+		try {
+			$n = $s->name();
+		} catch ( \Throwable $t ) {
+			return '';
+		}
+		return is_string( $n ) ? mb_substr( sanitize_text_field( $n ), 0, 120 ) : '';
+	}
+
+	/**
+	 * Beschreibung einer Prüfstelle, abgesichert.
+	 *
+	 * @param FFWB_Pruefstelle|null $s Prüfstelle.
+	 * @return string
+	 */
+	public static function stelle_beschreibung( $s ) {
+		if ( ! $s instanceof FFWB_Pruefstelle ) {
+			return '';
+		}
+		try {
+			$b = $s->beschreibung();
+		} catch ( \Throwable $t ) {
+			return '';
+		}
+		return is_string( $b ) ? mb_substr( sanitize_text_field( $b ), 0, 500 ) : '';
+	}
+
+	/**
+	 * Prüfwert der Adressfelder einer Prüfstelle. Ändert sich eine Adresse, gilt die Zustimmung nicht mehr.
+	 *
+	 * @param string $stelle Prüfstelle.
+	 * @return string
+	 */
+	public static function adressen_hash( $stelle ) {
+		$s = self::stelle( $stelle );
+		$a = array();
+		if ( $s ) {
+			foreach ( self::felder( $s ) as $k => $f ) {
+				if ( 'url' === $f['typ'] ) {
+					$a[ $k ] = self::zugang( $stelle, $k );
+				}
+			}
+		}
+		ksort( $a );
+		return hash( 'sha256', (string) wp_json_encode( $a ) );
+	}
+
+	/**
 	 * Gewählte Prüfstelle (Kennung). Fehlt sie, gilt „manuell“.
 	 *
 	 * @return string
@@ -643,6 +699,12 @@ class FFWB_Pruefung {
 			$v = isset( $werte[ $k ] ) && is_scalar( $werte[ $k ] ) ? trim( (string) $werte[ $k ] ) : '';
 			if ( 'url' === $f['typ'] ) {
 				$v = '' !== $v && 0 === strpos( $v, 'https://' ) ? esc_url_raw( $v, array( 'https' ) ) : '';
+			} elseif ( 'passwort' === $f['typ'] ) {
+				// Passwörter nicht umschreiben (sanitize_text_field nähme etwa „<“ oder „%20“ heraus), nur prüfen.
+				$v = isset( $werte[ $k ] ) && is_scalar( $werte[ $k ] ) ? (string) $werte[ $k ] : '';
+				if ( strlen( $v ) > 500 || preg_match( '/[\x00-\x1F\x7F]/', $v ) || ! wp_check_invalid_utf8( $v ) ) {
+					$v = '';
+				}
 			} else {
 				$v = mb_substr( sanitize_text_field( $v ), 0, 500 );
 			}
@@ -683,7 +745,18 @@ class FFWB_Pruefung {
 	 */
 	public static function zustimmung( $stelle ) {
 		$z = get_option( self::OPTION_ZUSTIMMUNG, array() );
-		return isset( $z[ $stelle ] ) && is_array( $z[ $stelle ] ) && ! empty( $z[ $stelle ]['zeit'] ) ? $z[ $stelle ] : null;
+		if ( ! isset( $z[ $stelle ] ) || ! is_array( $z[ $stelle ] ) || empty( $z[ $stelle ]['zeit'] ) ) {
+			return null;
+		}
+		// Die Zustimmung gilt nur für diese Prüfstelle mit diesem Namen und diesen Adressen.
+		$s = self::stelle( $stelle );
+		if ( ! $s
+			|| ! isset( $z[ $stelle ]['stelle_name'], $z[ $stelle ]['adressen'] )
+			|| self::stelle_name( $s ) !== $z[ $stelle ]['stelle_name']
+			|| ! hash_equals( (string) $z[ $stelle ]['adressen'], self::adressen_hash( $stelle ) ) ) {
+			return null;
+		}
+		return $z[ $stelle ];
 	}
 
 	/**
@@ -702,9 +775,11 @@ class FFWB_Pruefung {
 		if ( $an ) {
 			$u            = wp_get_current_user();
 			$z[ $stelle ] = array(
-				'zeit'   => time(),
-				'nutzer' => (int) $u->ID,
-				'name'   => (string) $u->display_name,
+				'zeit'        => time(),
+				'nutzer'      => (int) $u->ID,
+				'name'        => (string) $u->display_name,
+				'stelle_name' => self::stelle_name( self::stelle( $stelle ) ),
+				'adressen'    => self::adressen_hash( $stelle ),
 			);
 		} else {
 			unset( $z[ $stelle ] );
@@ -776,7 +851,7 @@ class FFWB_Pruefung {
 		if ( is_wp_error( $r ) ) {
 			return $r;
 		}
-		$name = 'manuell' === $stelle_id ? mb_substr( sanitize_text_field( (string) $stelle_name ), 0, 120 ) : $s->name();
+		$name = 'manuell' === $stelle_id ? mb_substr( sanitize_text_field( (string) $stelle_name ), 0, 120 ) : self::stelle_name( $s );
 		$d    = self::daten();
 		foreach ( $paket['bausteine'] as $b ) {
 			if ( ! isset( $d['bausteine'][ $b['id'] ] ) ) {
@@ -876,9 +951,13 @@ class FFWB_Pruefung {
 		if ( ! is_array( $r ) || empty( $r['bausteine'] ) || ! is_array( $r['bausteine'] ) ) {
 			return new WP_Error( 'ffwb_ergebnis', __( 'There is no result yet.', 'fines-finest-widerrufsbutton' ) );
 		}
-		$von = isset( $r['geprueft_von'] ) && is_string( $r['geprueft_von'] ) ? trim( sanitize_text_field( $r['geprueft_von'] ) ) : '';
+		$von = isset( $r['geprueft_von'] ) && is_string( $r['geprueft_von'] ) ? trim( self::schwaerzen( sanitize_text_field( $r['geprueft_von'] ) ) ) : '';
 		if ( '' === $von || mb_strlen( $von ) > 120 ) {
 			return new WP_Error( 'ffwb_ergebnis', __( 'Please enter who checked the texts (at most 120 characters).', 'fines-finest-widerrufsbutton' ) );
+		}
+		// Von einem Adapter nur ein schlichter Name: Buchstaben, Ziffern, Leerzeichen und . , - ( ) &.
+		if ( 'manuell' !== $stelle && ! preg_match( '/^[\p{L}\p{N} .,\-()&]+$/uD', $von ) ) {
+			return new WP_Error( 'ffwb_ergebnis', __( 'The name of the reviewer contains characters that are not allowed. Nothing was saved.', 'fines-finest-widerrufsbutton' ) );
 		}
 		$datum = isset( $r['datum'] ) && is_string( $r['datum'] ) ? $r['datum'] : '';
 		if ( ! self::datum_ok( $datum ) ) {
@@ -918,7 +997,7 @@ class FFWB_Pruefung {
 				if ( ! is_string( $b['freigegebener_text'] ) || mb_strlen( $b['freigegebener_text'] ) > 50000 ) {
 					return new WP_Error( 'ffwb_ergebnis', __( 'The approved text is too long (at most 50000 characters). Nothing was saved.', 'fines-finest-widerrufsbutton' ) );
 				}
-				$frei = self::normalisieren( wp_kses_post( wp_check_invalid_utf8( $b['freigegebener_text'], true ) ) );
+				$frei = self::normalisieren( self::schwaerzen( wp_kses_post( wp_check_invalid_utf8( $b['freigegebener_text'], true ) ) ) );
 			}
 			$neu[ $id ] = array(
 				'von'      => $von,

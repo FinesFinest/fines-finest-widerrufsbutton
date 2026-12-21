@@ -97,7 +97,7 @@ class FFWB_PT {
 				'ffwb_email'    => $mail,
 				'ffwb_vertrag'  => $vertrag,
 				'ffwb_datum'    => '02.02.2026',
-				'ffwb_website'  => '',
+				'ffwb_zusatz'   => '',
 				'ffwb_ts'       => $ts,
 				'ffwb_tsig'     => FFWB_Formular::signatur( 'ts|' . $ts ),
 			)
@@ -106,7 +106,7 @@ class FFWB_PT {
 
 	public static function bremse_leeren() {
 		global $wpdb;
-		$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE '\\_transient\\_ffwb\\_rl\\_%' OR option_name LIKE '\\_transient\\_timeout\\_ffwb\\_rl\\_%'" );
+		$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE 'ffwb\\_rl\\_%' OR option_name LIKE '\\_transient\\_%ffwb\\_doppelt\\_%'" );
 		wp_cache_flush();
 	}
 
@@ -132,15 +132,23 @@ class FFWB_PT_Kanzlei implements FFWB_Pruefstelle {
 	public static $status_antwort = null;
 	public static $ergebnis = array();
 	public static $werfen = false;
+	public static $name = 'Testkanzlei';
+	public static $name_werfen = false;
 	public $kennung = 'testkanzlei';
 
 	public function id(): string {
 		return $this->kennung;
 	}
 	public function name(): string {
-		return 'Testkanzlei';
+		if ( self::$name_werfen ) {
+			throw new RuntimeException( 'Name kaputt' );
+		}
+		return self::$name;
 	}
 	public function beschreibung(): string {
+		if ( self::$name_werfen ) {
+			throw new RuntimeException( 'Beschreibung kaputt' );
+		}
 		return 'Nur für Tests.';
 	}
 	public function einstellungen_felder() {
@@ -386,6 +394,23 @@ try {
 	FFWB_PT::gleich( FFWB_Pruefung::zugang( 'testkanzlei', 'token' ), 'TOKEN-SEHR-GEHEIM-4711', 'Leeres Passwortfeld behält den Wert' );
 	FFWB_PT::gleich( FFWB_Pruefung::zugang( 'testkanzlei', 'endpunkt' ), 'https://kanzlei.example/api', 'https-Adresse gespeichert' );
 	FFWB_PT::gleich( $wpdb->get_var( "SELECT autoload FROM {$wpdb->options} WHERE option_name = 'ffwb_pruefung_zugang'" ), 'off', 'Zugangsdaten ohne Autoload' );
+	// S9: Passwörter bleiben, wie sie sind. Steuerzeichen, kaputtes UTF-8 und Überlänge behalten den alten Wert.
+	FFWB_Pruefung::zugang_speichern( 'testkanzlei', array( 'token' => 'Ab<c>%20 "x"&y', 'endpunkt' => 'https://kanzlei.example/api' ) );
+	FFWB_PT::gleich( FFWB_Pruefung::zugang( 'testkanzlei', 'token' ), 'Ab<c>%20 "x"&y', 'S9: Passwort mit Sonderzeichen unverändert' );
+	FFWB_Pruefung::zugang_speichern( 'testkanzlei', array( 'token' => "Ab\ncd", 'endpunkt' => 'https://kanzlei.example/api' ) );
+	FFWB_PT::gleich( FFWB_Pruefung::zugang( 'testkanzlei', 'token' ), 'Ab<c>%20 "x"&y', 'S9: Passwort mit Steuerzeichen abgelehnt' );
+	FFWB_Pruefung::zugang_speichern( 'testkanzlei', array( 'token' => "Ab\xC3\x28", 'endpunkt' => 'https://kanzlei.example/api' ) );
+	FFWB_PT::gleich( FFWB_Pruefung::zugang( 'testkanzlei', 'token' ), 'Ab<c>%20 "x"&y', 'S9: Passwort mit kaputtem UTF-8 abgelehnt' );
+	FFWB_Pruefung::zugang_speichern( 'testkanzlei', array( 'token' => str_repeat( 'x', 501 ), 'endpunkt' => 'https://kanzlei.example/api' ) );
+	FFWB_PT::gleich( FFWB_Pruefung::zugang( 'testkanzlei', 'token' ), 'Ab<c>%20 "x"&y', 'S9: Passwort über 500 Zeichen abgelehnt' );
+	FFWB_Pruefung::zugang_speichern( 'testkanzlei', array( 'token' => 'TOKEN-SEHR-GEHEIM-4711', 'endpunkt' => 'https://kanzlei.example/api' ) );
+	// S9: Fehler in name() oder beschreibung() eines Adapters brechen nichts ab.
+	FFWB_PT_Kanzlei::$name_werfen = true;
+	FFWB_PT::pruef( '' === FFWB_Pruefung::stelle_name( $st['testkanzlei'] ) && '' === FFWB_Pruefung::stelle_beschreibung( $st['testkanzlei'] ), 'S9: Ausnahme in name() und beschreibung() abgefangen' );
+	FFWB_PT_Kanzlei::$name_werfen = false;
+	FFWB_PT_Kanzlei::$name        = '<b>Testkanzlei</b>';
+	FFWB_PT::gleich( FFWB_Pruefung::stelle_name( $st['testkanzlei'] ), 'Testkanzlei', 'S9: Name des Adapters bereinigt' );
+	FFWB_PT_Kanzlei::$name = 'Testkanzlei';
 
 	delete_option( 'ffwb_pruefung_zustimmung' );
 	FFWB_PT_Kanzlei::$aufrufe = 0;
@@ -396,6 +421,18 @@ try {
 	FFWB_Pruefung::zustimmung_setzen( 'testkanzlei', true );
 	$z = FFWB_Pruefung::zustimmung( 'testkanzlei' );
 	FFWB_PT::pruef( $z && $z['zeit'] > 0 && (int) $z['nutzer'] === get_current_user_id(), 'Zustimmung mit Datum und Benutzer' );
+	// S9: Die Zustimmung gilt nur für diesen Namen und diese Adressen.
+	FFWB_PT_Kanzlei::$name = 'Andere Kanzlei';
+	FFWB_PT::gleich( FFWB_Pruefung::zustimmung( 'testkanzlei' ), null, 'S9: anderer Name der Prüfstelle, Zustimmung ungültig' );
+	FFWB_PT_Kanzlei::$name = 'Testkanzlei';
+	FFWB_PT::pruef( null !== FFWB_Pruefung::zustimmung( 'testkanzlei' ), 'S9: gleicher Name, Zustimmung gilt wieder' );
+	FFWB_Pruefung::zugang_speichern( 'testkanzlei', array( 'token' => '', 'endpunkt' => 'https://andere.example/api' ) );
+	FFWB_PT_Kanzlei::$aufrufe = 0;
+	FFWB_PT::gleich( FFWB_Pruefung::zustimmung( 'testkanzlei' ), null, 'S9: andere Adresse, Zustimmung ungültig' );
+	FFWB_PT::fehler_code( FFWB_Pruefung::einreichen( 'testkanzlei' ), 'ffwb_zustimmung', 'S9: nach Adressänderung kein Einreichen' );
+	FFWB_PT::gleich( FFWB_PT_Kanzlei::$aufrufe, 0, 'S9: nach Adressänderung kein Aufruf des Adapters' );
+	FFWB_Pruefung::zugang_speichern( 'testkanzlei', array( 'token' => '', 'endpunkt' => 'https://kanzlei.example/api' ) );
+	FFWB_Pruefung::zustimmung_setzen( 'testkanzlei', true );
 
 	// Ungültige Rückgaben.
 	$fall = array(
@@ -437,6 +474,22 @@ try {
 	FFWB_PT_Kanzlei::$ergebnis = array( 'geprueft_von' => 'Testkanzlei', 'datum' => '2026-12-21', 'bausteine' => array( array( 'id' => 'seite', 'fassung' => 1, 'pruefsumme' => str_repeat( 'c', 64 ) ) ) );
 	FFWB_PT::fehler_code( FFWB_Pruefung::ergebnis_abholen(), 'ffwb_ergebnis', 'Ergebnis mit falscher Prüfsumme vom Adapter abgelehnt' );
 	FFWB_PT::gleich( FFWB_Pruefung::status( 'seite' )['code'], 'uebergeben', 'Nach Ablehnung bleibt Status übergeben' );
+	// S9: Name des Prüfers vom Adapter nur mit einfachen Zeichen.
+	FFWB_PT_Kanzlei::$ergebnis = FFWB_PT::ergebnis_alle( 'Testkanzlei "geprüft" <b>' );
+	FFWB_PT::fehler_code( FFWB_Pruefung::ergebnis_abholen(), 'ffwb_ergebnis', 'S9: Prüfername mit Sonderzeichen vom Adapter abgelehnt' );
+	FFWB_PT_Kanzlei::$ergebnis = FFWB_PT::ergebnis_alle( 'Testkanzlei https://evil.example' );
+	FFWB_PT::fehler_code( FFWB_Pruefung::ergebnis_abholen(), 'ffwb_ergebnis', 'S9: Prüfername mit Link vom Adapter abgelehnt' );
+	// S9: Zugangsdaten im Prüfernamen und im freigegebenen Text werden geschwärzt.
+	$e = FFWB_PT::ergebnis_alle( 'Kanzlei TOKEN-SEHR-GEHEIM-4711' );
+	FFWB_PT_Kanzlei::$ergebnis = $e;
+	FFWB_PT::fehler_code( FFWB_Pruefung::ergebnis_abholen(), 'ffwb_ergebnis', 'S9: Prüfername mit Zugangsdaten abgelehnt (geschwärzt, dann ungültig)' );
+	$e = FFWB_PT::ergebnis_alle( 'Testkanzlei (Dr. Muster & Partner)' );
+	$e['bausteine'][0]['freigegebener_text'] = 'Text mit TOKEN-SEHR-GEHEIM-4711 darin';
+	FFWB_PT_Kanzlei::$ergebnis = $e;
+	FFWB_PT::gleich( FFWB_Pruefung::ergebnis_abholen(), 8, 'S9: Prüfername mit . , - ( ) & erlaubt' );
+	$frei = wp_json_encode( FFWB_Pruefung::daten() );
+	FFWB_PT::pruef( false === strpos( $frei, 'TOKEN-SEHR-GEHEIM' ) && false !== strpos( $frei, 'Dr. Muster & Partner' ), 'S9: freigegebener Text geschwärzt' );
+	FFWB_Pruefung::einreichen( 'testkanzlei' );
 	FFWB_PT_Kanzlei::$ergebnis = FFWB_PT::ergebnis_alle( 'Testkanzlei' );
 	FFWB_PT::gleich( FFWB_Pruefung::ergebnis_abholen(), 8, 'Gültiges Ergebnis vom Adapter übernommen' );
 	FFWB_PT::gleich( FFWB_Pruefung::daten()['vorgang']['status'], 'fertig', 'Vorgang fertig' );

@@ -119,6 +119,13 @@ class FFWB_Status {
 				return true;
 			}
 		}
+		// Andere Builder speichern ihren Inhalt so, dass das Plugin ihn nicht sicher lesen kann: unklar statt falsch.
+		$builder = array( '_fl_builder_data', '_bricks_page_content_2', '_breakdance_data', 'breakdance_data', '_et_pb_use_builder', '_themify_builder_settings_json', '_cornerstone_data', 'tve_updated_post', 'brizy', '_brizy_post_uid', '_kadence_blocks', 'ct_builder_json', '_oxygen_data' );
+		foreach ( $builder as $k ) {
+			if ( metadata_exists( 'post', $p->ID, $k ) ) {
+				return null;
+			}
+		}
 		return false;
 	}
 
@@ -154,11 +161,25 @@ class FFWB_Status {
 			$ok   = FFWB_Install::ready();
 			$code = $ok ? 'eigen_ok' : 'eigen_tabelle';
 		}
-		$auf          = $seite ? self::formular_auf_seite( $seite ) : false;
-		$out['formular'] = array(
-			'ok'   => $ok && $auf,
-			'code' => ( $ok && $seite && ! $auf ) ? 'formular_nicht_auf_seite' : $code,
-		);
+		$auf = $seite ? self::formular_auf_seite( $seite ) : false;
+		if ( FFWB_Formular::ersatz() ) {
+			// Fluent läuft nicht, das eigene Formular springt ein.
+			$out['formular'] = array(
+				'ok'    => false,
+				'code'  => 'fluent_ersatz',
+				'grund' => $code,
+			);
+		} elseif ( null === $auf && $ok ) {
+			$out['formular'] = array(
+				'ok'   => null,
+				'code' => 'formular_unklar',
+			);
+		} else {
+			$out['formular'] = array(
+				'ok'   => $ok && $auf,
+				'code' => ( $ok && $seite && ! $auf ) ? 'formular_nicht_auf_seite' : $code,
+			);
+		}
 
 		$smtp        = self::smtp();
 		$out['smtp'] = array(

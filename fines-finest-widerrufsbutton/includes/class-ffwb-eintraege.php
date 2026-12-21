@@ -168,10 +168,50 @@ class FFWB_Eintraege {
 	 */
 	public static function csv_zelle( $v ) {
 		$v = (string) $v;
-		if ( '' !== $v && in_array( $v[0], array( '=', '+', '-', '@', "\t", "\r" ), true ) ) {
+		// Tabellenprogramme überspringen führende Leerzeichen. Deshalb auch das erste Zeichen danach prüfen.
+		$l = ltrim( $v, " \t\r\n\0\x0B" );
+		$g = array( '=', '+', '-', '@', "\t", "\r", "\n" );
+		if ( '' !== $v && ( in_array( $v[0], $g, true ) || ( '' !== $l && in_array( $l[0], $g, true ) ) ) ) {
 			$v = "'" . $v;
 		}
 		return $v;
+	}
+
+	/**
+	 * Einen Eintrag löschen.
+	 *
+	 * @param int $id ID.
+	 * @return int Anzahl gelöschter Einträge (0 oder 1).
+	 */
+	public static function loeschen( $id ) {
+		global $wpdb;
+		if ( ! FFWB_Install::ready() || (int) $id < 1 ) {
+			return 0;
+		}
+		return (int) $wpdb->delete( $wpdb->prefix . 'ffwb_eintraege', array( 'id' => (int) $id ), array( '%d' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+	}
+
+	/**
+	 * Spam-Einträge löschen: alle, nur die einer Adresse oder nur die älteren als N Tage.
+	 *
+	 * @param string $email Adresse oder leer für alle.
+	 * @param int    $tage  Nur ältere als so viele Tage, 0 für alle.
+	 * @return int Anzahl gelöschter Einträge.
+	 */
+	public static function spam_loeschen( $email = '', $tage = 0 ) {
+		global $wpdb;
+		if ( ! FFWB_Install::ready() ) {
+			return 0;
+		}
+		if ( '' !== (string) $email ) {
+			$n = $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->prefix}ffwb_eintraege WHERE status = 'spam' AND email = %s", (string) $email ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		} elseif ( $tage > 0 ) {
+			$grenze = gmdate( 'Y-m-d H:i:s', time() - (int) $tage * DAY_IN_SECONDS );
+			$n      = $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->prefix}ffwb_eintraege WHERE status = 'spam' AND eingang_gmt < %s", $grenze ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		} else {
+			$n = $wpdb->query( "DELETE FROM {$wpdb->prefix}ffwb_eintraege WHERE status = 'spam'" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		}
+		return (int) $n;
 	}
 
 	/**

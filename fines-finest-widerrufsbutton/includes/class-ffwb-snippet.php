@@ -4,10 +4,11 @@
  *
  * Läuft das Snippet (Konstante FFW_CFG oder Funktion ffw_c), bleibt das Plugin still: keine eigenen
  * Mails, kein Fußzeilen-Link, keine Formularausgabe. Geprüft wird zum Zeitpunkt jeder Aktion, nicht
- * einmal beim Laden. So ist es egal, wann WPCode das Snippet ausführt: Läuft es in diesem Aufruf,
- * hat es seine Hooks registriert, und das Plugin tritt zurück. Nie doppelt Mails.
+ * einmal beim Laden. So ist es egal, wann WPCode das Snippet ausführt. Läuft es in diesem Aufruf,
+ * hat es seine Hooks registriert. Dann tritt das Plugin zurück. Nie doppelt Mails.
  *
- * Die Werte des Snippets übernimmt das Plugin einmal in ffwb_settings (Formular Fluent, Formular-ID).
+ * Die Werte des Snippets übernimmt das Plugin einmal in ffwb_settings, aber nur Werte, die keine
+ * Beispielwerte sind und im Plugin noch leer oder Beispielwert sind.
  *
  * @package FinesFinestWiderrufsbutton
  */
@@ -84,13 +85,33 @@ class FFWB_Snippet {
 		}
 		$roh = get_option( FFWB_Settings::OPTION, array() );
 		$roh = is_array( $roh ) ? $roh : array();
+		$std = FFWB_Settings::defaults();
 		foreach ( array( 'formular_id', 'seite_slug', 'postfach', 'absender_name', 'firma', 'gruss_name', 'anschrift', 'impressum', 'datenschutz', 'ansprache', 'absender', 'wort_vertrag', 'folge', 'datum_label', 'farbe_haupt', 'farbe_flaeche', 'farbe_akzent', 'farbe_text', 'schrift_titel', 'fuss_ziel', 'fuss_stil', 'bremse' ) as $k ) {
 			$v = self::wert( $k );
-			if ( null !== $v && '' !== $v ) {
+			if ( 'bremse' === $k ) {
+				if ( is_array( $v ) ) {
+					$alt = isset( $roh['bremse'] ) && is_array( $roh['bremse'] ) ? $roh['bremse'] : array();
+					foreach ( $v as $bk => $bv ) {
+						if ( isset( $std['bremse'][ $bk ] ) ) {
+							$jetzt = isset( $alt[ $bk ] ) ? $alt[ $bk ] : null;
+							if ( self::nehmen( $bv, $jetzt, $std['bremse'][ $bk ] ) ) {
+								$alt[ $bk ] = $bv;
+							}
+						}
+					}
+					$roh['bremse'] = $alt;
+				}
+				continue;
+			}
+			$jetzt = isset( $roh[ $k ] ) ? $roh[ $k ] : null;
+			if ( self::nehmen( $v, $jetzt, isset( $std[ $k ] ) ? $std[ $k ] : null ) ) {
 				$roh[ $k ] = $v;
 			}
 		}
-		$roh['formular'] = 'fluent';
+		// Fluent nur, wenn eine Formularnummer feststeht. Sonst bleibt das eigene Formular.
+		if ( isset( $roh['formular_id'] ) && (int) $roh['formular_id'] > 0 ) {
+			$roh['formular'] = 'fluent';
+		}
 		if ( empty( $roh['vertragspartnerin'] ) || 'Vorname Nachname, Firma' === $roh['vertragspartnerin'] ) {
 			$roh['vertragspartnerin'] = isset( $roh['absender_name'] ) ? $roh['absender_name'] : '';
 		}
@@ -98,6 +119,22 @@ class FFWB_Snippet {
 		FFWB_Settings::speichern( $erg['werte'] );
 		update_option( 'ffwb_snippet_uebernommen', time(), false );
 		return true;
+	}
+
+	/**
+	 * Einen Wert aus dem Snippet nehmen? Nur wenn er kein Beispielwert ist und im Plugin noch nichts
+	 * Eigenes steht (leer oder Beispielwert). So überschreibt das Snippet keine Angaben aus dem Plugin.
+	 *
+	 * @param mixed $snippet  Wert im Snippet.
+	 * @param mixed $plugin   Wert im Plugin.
+	 * @param mixed $beispiel Beispielwert.
+	 * @return bool
+	 */
+	protected static function nehmen( $snippet, $plugin, $beispiel ) {
+		if ( null === $snippet || '' === $snippet || is_array( $snippet ) || is_array( $plugin ) || ( null !== $beispiel && (string) $snippet === (string) $beispiel ) ) {
+			return false;
+		}
+		return null === $plugin || '' === $plugin || 0 === $plugin || ( null !== $beispiel && (string) $plugin === (string) $beispiel );
 	}
 
 	/**

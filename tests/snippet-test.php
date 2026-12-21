@@ -77,7 +77,15 @@ try {
 	FFWB_Snippet::erkennen();
 	FFWB_Settings::reset();
 	ffwb_st_pruef( 'fluent' === FFWB_Settings::get( 'formular' ) && 3 === (int) FFWB_Settings::get( 'formular_id' ), 'Übernahme: Fluent mit Nummer 3' );
-	ffwb_st_pruef( 'post@snippet-kundin.example' === FFWB_Settings::get( 'postfach' ) && 'sie' === FFWB_Settings::get( 'ansprache' ) && '#224466' === FFWB_Settings::get( 'farbe_haupt' ), 'Übernahme: Werte' );
+	ffwb_st_pruef( 'sie' === FFWB_Settings::get( 'ansprache' ) && '#224466' === FFWB_Settings::get( 'farbe_haupt' ), 'Übernahme: Werte' );
+	// F4: Eigene Angaben im Plugin bleiben, das Snippet füllt nur leere Felder und Beispielwerte.
+	ffwb_st_pruef( 'kontakt@test-widerruf.example' === FFWB_Settings::get( 'postfach' ) && 'Testfirma' === FFWB_Settings::get( 'firma' ) && 'Fine' === FFWB_Settings::get( 'gruss_name' ), 'F4: eigene Angaben im Plugin bleiben' );
+	$ffwb_st_n = new ReflectionMethod( 'FFWB_Snippet', 'nehmen' );
+	$ffwb_st_n->setAccessible( true );
+	ffwb_st_pruef( ! $ffwb_st_n->invoke( null, 'Buchung', '', 'Buchung' ), 'F4: Beispielwert aus dem Snippet wird nicht übernommen' );
+	ffwb_st_pruef( $ffwb_st_n->invoke( null, 'Kurs', 'Buchung', 'Buchung' ), 'F4: Snippet ersetzt Beispielwert im Plugin' );
+	ffwb_st_pruef( $ffwb_st_n->invoke( null, 'Kurs', '', 'Buchung' ), 'F4: Snippet füllt leeres Feld' );
+	ffwb_st_pruef( ! $ffwb_st_n->invoke( null, 'Kurs', 'Termin', 'Buchung' ), 'F4: Snippet überschreibt keine eigene Angabe' );
 	ffwb_st_pruef( 7 === (int) FFWB_Settings::get( 'bremse' )['ip_stunde'], 'Übernahme: Bremse' );
 	ffwb_st_pruef( 'Fine Test' === FFWB_Settings::get( 'vertragspartnerin' ), 'Übernahme: vorhandene Vertragspartnerin bleibt' );
 	ffwb_st_pruef( (bool) get_option( 'ffwb_snippet_uebernommen' ), 'Übernahme gemerkt' );
@@ -114,10 +122,23 @@ try {
 
 	$admin = get_users( array( 'role' => 'administrator', 'number' => 1 ) );
 	wp_set_current_user( $admin[0]->ID );
-	ob_start();
-	FFWB_Admin::hinweise();
-	$h = ob_get_clean();
-	ffwb_st_pruef( false !== strpos( $h, 'admin.php?page=wpcode' ) && false !== strpos( $h, 'ffwb-hinweis-snippet' ), 'Hinweis mit WPCode-Link' );
+	require_once ABSPATH . 'wp-admin/includes/class-wp-screen.php';
+	require_once ABSPATH . 'wp-admin/includes/screen.php';
+	// Richtlinie 11: Hinweise nur auf der eigenen Seite und in der Plugin-Liste.
+	foreach ( array( 'dashboard', 'edit-post', 'options-general', 'toplevel_page_wpcode' ) as $fremd ) {
+		set_current_screen( $fremd );
+		ob_start();
+		FFWB_Admin::hinweise();
+		ffwb_st_pruef( '' === ob_get_clean(), 'Kein Hinweis auf fremder Seite: ' . $fremd );
+	}
+	foreach ( array( 'plugins', 'toplevel_page_ffwb' ) as $eigen ) {
+		set_current_screen( $eigen );
+		ob_start();
+		FFWB_Admin::hinweise();
+		$h = ob_get_clean();
+		ffwb_st_pruef( false !== strpos( $h, 'admin.php?page=wpcode' ) && false !== strpos( $h, 'ffwb-hinweis-snippet' ), 'Hinweis mit WPCode-Link auf ' . $eigen );
+	}
+	$GLOBALS['current_screen'] = null;
 	ffwb_st_pruef( false !== strpos( do_shortcode( '[fines_finest_widerrufsbutton]' ), 'ffwb-redaktion' ), 'Shortcode-Hinweis für Redaktion' );
 } catch ( \Throwable $t ) {
 	++$GLOBALS['ffwb_st']['fehler'];

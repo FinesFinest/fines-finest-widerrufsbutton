@@ -5,7 +5,8 @@
 ( function () {
 	'use strict';
 
-	var mailMuster = /^[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}$/;
+	// Nur der grobe Aufbau. Die genaue Prüfung macht der Server (wie WordPress, o'brien@beispiel.de ist gültig).
+	var mailMuster = /^[^\s@]+@[^\s@]+\.[^\s@.]{2,}$/;
 	var ruhig = window.matchMedia && window.matchMedia( '(prefers-reduced-motion: reduce)' ).matches;
 
 	function scroll( el ) {
@@ -212,13 +213,57 @@
 		} );
 
 		var laeuft = false;
+		var knopfText = bestaetigen.textContent;
+
+		function beschaeftigt( an ) {
+			laeuft = an;
+			bestaetigen.disabled = an;
+			if ( an ) {
+				bestaetigen.setAttribute( 'aria-disabled', 'true' );
+				huelle.setAttribute( 'aria-busy', 'true' );
+				bestaetigen.textContent = T.senden || knopfText;
+			} else {
+				bestaetigen.removeAttribute( 'aria-disabled' );
+				huelle.removeAttribute( 'aria-busy' );
+				bestaetigen.textContent = knopfText;
+			}
+		}
+
+		// REST gesperrt (Sicherheits-Plugin, Firewall): ohne Skript-Weg über admin-post.php abschicken.
+		function nativ() {
+			function versteckt( n, v ) {
+				var el = form.querySelector( 'input[name="' + n + '"]' );
+				if ( ! el ) {
+					el = document.createElement( 'input' );
+					el.type = 'hidden';
+					el.name = n;
+					form.appendChild( el );
+				}
+				el.value = v;
+			}
+			var s = form.querySelector( 'input[name="ffwb_schritt"]' );
+			if ( s ) {
+				s.parentNode.removeChild( s );
+			}
+			versteckt( 'action', 'ffwb_widerruf' );
+			versteckt( 'ffwb_zwei_schritte', '1' );
+			versteckt( 'ffwb_zurueck', cfg.seite || window.location.href.split( '#' )[ 0 ] );
+			form.action = cfg.post;
+			HTMLFormElement.prototype.submit.call( form );
+		}
+
+		function kastenFlut( html ) {
+			kasten.innerHTML = html;
+			kasten.hidden = false;
+			scroll( kasten );
+			kasten.focus( { preventScroll: true } );
+		}
+
 		bestaetigen.addEventListener( 'click', function () {
 			if ( laeuft ) {
 				return;
 			}
-			laeuft = true;
-			bestaetigen.setAttribute( 'aria-disabled', 'true' );
-			bestaetigen.disabled = true;
+			beschaeftigt( true );
 			var daten = new URLSearchParams();
 			[].forEach.call( form.querySelectorAll( 'input' ), function ( el ) {
 				if ( el.name && 'ffwb_schritt' !== el.name ) {
@@ -232,13 +277,22 @@
 				headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
 				body: daten.toString()
 			} ).then( function ( r ) {
-				return r.json().catch( function () {
-					return { ok: false };
+				return r.json().then( function ( j ) {
+					return { status: r.status, j: j };
+				}, function () {
+					return { status: r.status, j: null };
 				} );
-			} ).then( function ( j ) {
-				laeuft = false;
-				bestaetigen.disabled = false;
-				bestaetigen.removeAttribute( 'aria-disabled' );
+			} ).then( function ( a ) {
+				var j = a.j;
+				if ( cfg.post && ( 401 === a.status || 403 === a.status || 404 === a.status || ( null === j && a.status < 500 ) ) ) {
+					nativ();
+					return;
+				}
+				beschaeftigt( false );
+				if ( j && j.flut && j.meldung ) {
+					kastenFlut( j.meldung );
+					return;
+				}
 				if ( j && j.ok && j.danke ) {
 					var d = document.createElement( 'div' );
 					d.className = 'ffwb-danke';
@@ -269,9 +323,7 @@
 				scroll( kasten );
 				kasten.focus( { preventScroll: true } );
 			} ).catch( function () {
-				laeuft = false;
-				bestaetigen.disabled = false;
-				bestaetigen.removeAttribute( 'aria-disabled' );
+				beschaeftigt( false );
 				kastenServer();
 				scroll( kasten );
 				kasten.focus( { preventScroll: true } );
