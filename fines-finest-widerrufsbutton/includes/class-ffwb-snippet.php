@@ -1,0 +1,116 @@
+<?php
+/**
+ * Übernahme aus dem WPCode-Snippet (ffw-widerrufsbutton.php).
+ *
+ * Läuft das Snippet (Konstante FFW_CFG oder Funktion ffw_c), bleibt das Plugin still: keine eigenen
+ * Mails, kein Fußzeilen-Link, keine Formularausgabe. Geprüft wird zum Zeitpunkt jeder Aktion, nicht
+ * einmal beim Laden. So ist es egal, wann WPCode das Snippet ausführt: Läuft es in diesem Aufruf,
+ * hat es seine Hooks registriert, und das Plugin tritt zurück. Nie doppelt Mails.
+ *
+ * Die Werte des Snippets übernimmt das Plugin einmal in ffwb_settings (Formular Fluent, Formular-ID).
+ *
+ * @package FinesFinestWiderrufsbutton
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Erkennung und Übernahme.
+ */
+class FFWB_Snippet {
+
+	/**
+	 * Läuft das Snippet in diesem Aufruf?
+	 *
+	 * @return bool
+	 */
+	public static function aktiv() {
+		return defined( 'FFW_CFG' ) || function_exists( 'ffw_c' );
+	}
+
+	/**
+	 * Erkennung merken und Werte einmal übernehmen. Läuft auf wp_loaded und admin_init.
+	 */
+	public static function erkennen() {
+		if ( ! self::aktiv() ) {
+			return;
+		}
+		$jetzt = time();
+		$alt   = (int) get_option( 'ffwb_snippet_gesehen', 0 );
+		if ( $jetzt - $alt > 300 ) {
+			update_option( 'ffwb_snippet_gesehen', $jetzt, false );
+		}
+		if ( ! get_option( 'ffwb_snippet_uebernommen' ) ) {
+			self::uebernehmen();
+		}
+	}
+
+	/**
+	 * Wurde das Snippet in letzter Zeit gesehen (auch in einem anderen Aufruf)?
+	 *
+	 * @return bool
+	 */
+	public static function kuerzlich() {
+		return self::aktiv() || ( time() - (int) get_option( 'ffwb_snippet_gesehen', 0 ) ) < DAY_IN_SECONDS;
+	}
+
+	/**
+	 * Einen Wert des Snippets lesen, geprüft wie dort.
+	 *
+	 * @param string $k Schlüssel.
+	 * @return mixed
+	 */
+	protected static function wert( $k ) {
+		if ( function_exists( 'ffw_c' ) ) {
+			return ffw_c( $k );
+		}
+		if ( defined( 'FFW_CFG' ) && is_array( FFW_CFG ) ) {
+			$c = FFW_CFG;
+			return isset( $c[ $k ] ) ? $c[ $k ] : null;
+		}
+		return null;
+	}
+
+	/**
+	 * Werte einmal übernehmen. Das Formular steht danach auf Fluent mit der Nummer aus dem Snippet.
+	 *
+	 * @return bool
+	 */
+	public static function uebernehmen() {
+		if ( ! self::aktiv() ) {
+			return false;
+		}
+		$roh = get_option( FFWB_Settings::OPTION, array() );
+		$roh = is_array( $roh ) ? $roh : array();
+		foreach ( array( 'formular_id', 'seite_slug', 'postfach', 'absender_name', 'firma', 'gruss_name', 'anschrift', 'impressum', 'datenschutz', 'ansprache', 'absender', 'wort_vertrag', 'folge', 'datum_label', 'farbe_haupt', 'farbe_flaeche', 'farbe_akzent', 'farbe_text', 'schrift_titel', 'fuss_ziel', 'fuss_stil', 'bremse' ) as $k ) {
+			$v = self::wert( $k );
+			if ( null !== $v && '' !== $v ) {
+				$roh[ $k ] = $v;
+			}
+		}
+		$roh['formular'] = 'fluent';
+		if ( empty( $roh['vertragspartnerin'] ) || 'Vorname Nachname, Firma' === $roh['vertragspartnerin'] ) {
+			$roh['vertragspartnerin'] = isset( $roh['absender_name'] ) ? $roh['absender_name'] : '';
+		}
+		$erg = FFWB_Settings::pruefen( $roh );
+		FFWB_Settings::speichern( $erg['werte'] );
+		update_option( 'ffwb_snippet_uebernommen', time(), false );
+		return true;
+	}
+
+	/**
+	 * Stand des Snippets nur lesend (ffw_last, ffw_offen), für die Statusseite.
+	 *
+	 * @return array last, offen.
+	 */
+	public static function info() {
+		$last  = get_option( 'ffw_last' );
+		$offen = get_option( 'ffw_offen' );
+		return array(
+			'last'  => is_array( $last ) ? $last : null,
+			'offen' => is_array( $offen ) ? count( $offen ) : 0,
+		);
+	}
+}

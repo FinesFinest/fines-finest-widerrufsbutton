@@ -1,0 +1,68 @@
+/* Fines Finest Widerrufsbutton: Gestaltung für das Fluent-Forms-Formular. Farben über --ffwb-haupt und --ffwb-flaeche. */
+.ffw-hinweis {
+	margin: 0 0 12px;
+	font-size: 15px;
+}
+.ffw-schritt {
+	font-size: 1.15em;
+	margin: 0 0 10px;
+	color: var(--ffwb-haupt, #103f46);
+}
+.ffw-pruefen {
+	background: var(--ffwb-flaeche, #f4ede1);
+	border-left: 3px solid var(--ffwb-haupt, #103f46);
+	padding: 16px 18px;
+	margin: 0 0 8px;
+	max-width: 640px;
+}
+.ffw-pruefen:focus,
+.ffw-danke:focus {
+	outline: 3px solid var(--ffwb-haupt, #103f46);
+	outline-offset: 3px;
+}
+.ffw-pruefen p {
+	margin: 0 0 10px;
+}
+.ffw-erklaerung {
+	font-weight: 600;
+	color: var(--ffwb-haupt, #103f46);
+}
+.ffw-liste {
+	display: grid;
+	grid-template-columns: max-content 1fr;
+	gap: 4px 14px;
+	margin: 0 0 10px;
+}
+.ffw-liste dt {
+	font-weight: 600;
+	color: var(--ffwb-haupt, #103f46);
+}
+.ffw-liste dd {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+.ffw-danke {
+	background: var(--ffwb-flaeche, #f4ede1);
+	border-left: 3px solid var(--ffwb-haupt, #103f46);
+	padding: 16px 18px;
+}
+.ffw-fehlschlag {
+	background: #fff4f4;
+	border-left: 3px solid #9b2c2c;
+	padding: 12px 14px;
+	margin: 0 0 14px;
+}
+.ffw-feldfehler {
+	color: #9b2c2c;
+	font-size: 14px;
+	margin-top: 6px;
+}
+@media (max-width: 420px) {
+	.ffw-liste {
+		grid-template-columns: 1fr;
+		gap: 0;
+	}
+	.ffw-liste dd {
+		margin: 0 0 8px;
+	}
+}

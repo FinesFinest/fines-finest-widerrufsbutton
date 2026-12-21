@@ -1,0 +1,36 @@
+/* Fines Finest Widerrufsbutton: Farben aus den Einstellungen (CSS-Variablen am Formular). */
+.ffwb {
+	color: var(--ffwb-text, #1f2a2c);
+}
+.ffwb-schritt-titel,
+.ffwb-label,
+.ffwb-erklaerung,
+.ffwb-liste dt {
+	color: var(--ffwb-haupt, #103f46);
+}
+.ffwb-eingabe:focus-visible,
+.ffwb-knopf:focus-visible,
+.ffwb a:focus-visible,
+.ffwb-schritt2:focus,
+.ffwb-danke:focus,
+.ffwb-fehlerkasten:focus {
+	outline-color: var(--ffwb-haupt, #103f46);
+}
+.ffwb-knopf {
+	background: var(--ffwb-haupt, #103f46);
+	border-color: var(--ffwb-haupt, #103f46);
+	color: #fff;
+}
+.ffwb-knopf--zweit {
+	background: transparent;
+	color: var(--ffwb-haupt, #103f46);
+}
+.ffwb-schritt2,
+.ffwb-danke {
+	background: var(--ffwb-flaeche, #f4ede1);
+	border-left-color: var(--ffwb-haupt, #103f46);
+}
+.ffwb-danke a,
+.ffwb-hinweis a {
+	color: var(--ffwb-haupt, #103f46);
+}

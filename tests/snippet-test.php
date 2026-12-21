@@ -1,0 +1,136 @@
+<?php
+/**
+ * Snippet-Erkennung: Läuft das WPCode-Snippet (FFW_CFG oder ffw_c), bleibt das Plugin still.
+ *
+ * Aufruf in einem eigenen Prozess:  wp eval-file tests/snippet-test.php
+ * Simuliert das Snippet mit einer Konstante FFW_CFG, übernimmt die Werte einmal und prüft,
+ * dass das Plugin weder Mails schickt noch Fußlink oder Formular ausgibt. Stellt danach alles wieder her.
+ *
+ * @package FinesFinestWiderrufsbutton
+ */
+
+// phpcs:ignoreFile -- Testskript.
+
+if ( ! defined( 'ABSPATH' ) || ! class_exists( 'FFWB_Plugin' ) ) {
+	echo "Plugin nicht geladen.\n";
+	return;
+}
+
+$GLOBALS['ffwb_st'] = array( 'ok' => 0, 'fehler' => 0, 'mails' => 0, 'aktionen' => 0 );
+
+function ffwb_st_pruef( $bed, $name ) {
+	if ( $bed ) {
+		++$GLOBALS['ffwb_st']['ok'];
+	} else {
+		++$GLOBALS['ffwb_st']['fehler'];
+		echo "FEHLER: $name\n";
+	}
+}
+
+global $wpdb;
+$ffwb_st_opt = $wpdb->get_results( "SELECT option_name, option_value, autoload FROM {$wpdb->options} WHERE option_name LIKE 'ffwb\\_%'", ARRAY_A );
+$ffwb_st_max = (int) $wpdb->get_var( "SELECT COALESCE(MAX(id),0) FROM {$wpdb->prefix}ffwb_eintraege" );
+
+add_filter( 'pre_wp_mail', function () { ++$GLOBALS['ffwb_st']['mails']; return true; }, 1 );
+add_action( 'ffwb_nach_widerruf', function () { ++$GLOBALS['ffwb_st']['aktionen']; } );
+
+try {
+	// Vorher: Plugin aktiv, eigenes Formular, eingerichtet.
+	delete_option( 'ffwb_snippet_uebernommen' );
+	delete_option( 'ffwb_snippet_gesehen' );
+	$roh = array_merge(
+		FFWB_Settings::all(),
+		array(
+			'formular'          => 'eigen',
+			'postfach'          => 'kontakt@test-widerruf.example',
+			'absender_name'     => 'Testfirma Widerruf',
+			'firma'             => 'Testfirma',
+			'gruss_name'        => 'Fine',
+			'vertragspartnerin' => 'Fine Test',
+			'anschrift'         => 'Testfirma · Teststraße 5 · 10115 Berlin',
+		)
+	);
+	unset( $roh['_fehler'] );
+	FFWB_Settings::speichern( FFWB_Settings::pruefen( $roh )['werte'] );
+	FFWB_Settings::reset();
+	ffwb_st_pruef( ! FFWB_Plugin::still(), 'Ohne Snippet nicht still' );
+
+	// Snippet „startet“ in diesem Aufruf.
+	define(
+		'FFW_CFG',
+		array(
+			'formular_id'   => 3,
+			'seite_slug'    => 'vertrag-widerrufen',
+			'postfach'      => 'post@snippet-kundin.example',
+			'absender_name' => 'Snippet Kundin',
+			'firma'         => 'Snippet GmbH',
+			'gruss_name'    => 'Kim',
+			'anschrift'     => 'Snippet GmbH · Weg 1 · 20095 Hamburg',
+			'ansprache'     => 'sie',
+			'absender'      => 'wir',
+			'farbe_haupt'   => '#224466',
+			'bremse'        => array( 'ip_stunde' => 7 ),
+		)
+	);
+	ffwb_st_pruef( FFWB_Plugin::still(), 'Mit FFW_CFG still' );
+
+	FFWB_Snippet::erkennen();
+	FFWB_Settings::reset();
+	ffwb_st_pruef( 'fluent' === FFWB_Settings::get( 'formular' ) && 3 === (int) FFWB_Settings::get( 'formular_id' ), 'Übernahme: Fluent mit Nummer 3' );
+	ffwb_st_pruef( 'post@snippet-kundin.example' === FFWB_Settings::get( 'postfach' ) && 'sie' === FFWB_Settings::get( 'ansprache' ) && '#224466' === FFWB_Settings::get( 'farbe_haupt' ), 'Übernahme: Werte' );
+	ffwb_st_pruef( 7 === (int) FFWB_Settings::get( 'bremse' )['ip_stunde'], 'Übernahme: Bremse' );
+	ffwb_st_pruef( 'Fine Test' === FFWB_Settings::get( 'vertragspartnerin' ), 'Übernahme: vorhandene Vertragspartnerin bleibt' );
+	ffwb_st_pruef( (bool) get_option( 'ffwb_snippet_uebernommen' ), 'Übernahme gemerkt' );
+
+	// Nur einmal: Änderungen danach bleiben.
+	$roh              = FFWB_Settings::all();
+	$roh['postfach']  = 'neu@snippet-kundin.example';
+	unset( $roh['_fehler'] );
+	FFWB_Settings::speichern( FFWB_Settings::pruefen( $roh )['werte'] );
+	FFWB_Settings::reset();
+	FFWB_Snippet::erkennen();
+	FFWB_Settings::reset();
+	ffwb_st_pruef( 'neu@snippet-kundin.example' === FFWB_Settings::get( 'postfach' ), 'Keine zweite Übernahme' );
+	ffwb_st_pruef( FFWB_Snippet::kuerzlich(), 'Snippet kürzlich gesehen' );
+
+	// Keine Mails, keine Einträge, keine Ausgabe.
+	$_SERVER['REMOTE_ADDR'] = '203.0.113.200';
+	$ts                     = (string) ( time() - 60 );
+	$r                      = FFWB_Formular::annehmen( array( 'ffwb_vorname' => 'A', 'ffwb_nachname' => 'B', 'ffwb_email' => 'a@beispiel-kundin.example', 'ffwb_vertrag' => 'K', 'ffwb_ts' => $ts, 'ffwb_tsig' => FFWB_Formular::signatur( 'ts|' . $ts ) ) );
+	ffwb_st_pruef( ! $r['ok'], 'Eigenes Formular nimmt nicht an' );
+	FFWB_Fluent::eingang( 777001, array( 'names' => array( 'first_name' => 'A', 'last_name' => 'B' ), 'email' => 'a@beispiel-kundin.example', 'vertrag' => 'K' ), (object) array( 'id' => 3 ) );
+	update_option( 'ffwb_offen', array( array( 'e' => 1, 'q' => 'eigen', 'z' => time() - 7200, 'g' => 'x' ) ), false );
+	FFWB_Kern::sammelbericht_senden();
+	ffwb_st_pruef( 0 === $GLOBALS['ffwb_st']['mails'], 'Keine Mail vom Plugin' );
+	ffwb_st_pruef( 0 === $GLOBALS['ffwb_st']['aktionen'], 'Keine Action vom Plugin' );
+	ffwb_st_pruef( is_array( get_option( 'ffwb_offen' ) ), 'Sammelbericht wartet' );
+	ffwb_st_pruef( $ffwb_st_max === (int) $wpdb->get_var( "SELECT COALESCE(MAX(id),0) FROM {$wpdb->prefix}ffwb_eintraege" ), 'Kein Eintrag gespeichert' );
+
+	wp_set_current_user( 0 );
+	ob_start();
+	FFWB_Fuss::ausgabe();
+	ffwb_st_pruef( '' === ob_get_clean(), 'Kein Fußlink' );
+	ffwb_st_pruef( '' === do_shortcode( '[fines_finest_widerrufsbutton]' ), 'Shortcode leer für Besucher*innen' );
+
+	$admin = get_users( array( 'role' => 'administrator', 'number' => 1 ) );
+	wp_set_current_user( $admin[0]->ID );
+	ob_start();
+	FFWB_Admin::hinweise();
+	$h = ob_get_clean();
+	ffwb_st_pruef( false !== strpos( $h, 'admin.php?page=wpcode' ) && false !== strpos( $h, 'ffwb-hinweis-snippet' ), 'Hinweis mit WPCode-Link' );
+	ffwb_st_pruef( false !== strpos( do_shortcode( '[fines_finest_widerrufsbutton]' ), 'ffwb-redaktion' ), 'Shortcode-Hinweis für Redaktion' );
+} catch ( \Throwable $t ) {
+	++$GLOBALS['ffwb_st']['fehler'];
+	echo 'AUSNAHME: ' . $t->getMessage() . ' in ' . $t->getFile() . ':' . $t->getLine() . "\n";
+}
+
+// Wiederherstellen.
+$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE 'ffwb\\_%'" );
+foreach ( $ffwb_st_opt as $o ) {
+	$wpdb->insert( $wpdb->options, $o );
+}
+$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->prefix}ffwb_eintraege WHERE id > %d", $ffwb_st_max ) );
+wp_clear_scheduled_hook( 'ffwb_sammelbericht' );
+wp_cache_flush();
+
+echo 'Snippet-Tests: ' . $GLOBALS['ffwb_st']['ok'] . ' bestanden, ' . $GLOBALS['ffwb_st']['fehler'] . " fehlgeschlagen.\n";

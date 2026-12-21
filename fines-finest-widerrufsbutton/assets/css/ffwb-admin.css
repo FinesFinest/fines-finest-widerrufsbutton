@@ -1,0 +1,71 @@
+/* Fines Finest Widerrufsbutton: Backend. */
+.ffwb-admin .ffwb-karte {
+	background: #fff;
+	border: 1px solid #c3c4c7;
+	padding: 4px 20px 16px;
+	margin: 20px 0 0;
+	max-width: 960px;
+}
+.ffwb-admin .ffwb-status-liste li {
+	display: flex;
+	gap: 10px;
+	align-items: flex-start;
+	margin: 0 0 10px;
+}
+.ffwb-admin .ffwb-ok,
+.ffwb-admin .ffwb-nein,
+.ffwb-admin .ffwb-info {
+	flex: 0 0 22px;
+	height: 22px;
+	border-radius: 50%;
+	text-align: center;
+	line-height: 22px;
+	font-weight: 700;
+	color: #fff;
+}
+.ffwb-admin .ffwb-ok {
+	background: #00702f;
+}
+.ffwb-admin .ffwb-nein {
+	background: #b32d2e;
+}
+.ffwb-admin .ffwb-info {
+	background: #50575e;
+}
+.ffwb-admin .ffwb-feld-fehler th,
+.ffwb-admin .ffwb-fehlertext {
+	color: #b32d2e;
+}
+.ffwb-admin .ffwb-fehlertext {
+	font-weight: 600;
+	margin: 6px 0 0;
+}
+.ffwb-admin .ffwb-feld-fehler input {
+	border-color: #b32d2e;
+}
+.ffwb-admin .ffwb-wahl {
+	display: block;
+	margin: 0 0 6px;
+}
+.ffwb-admin .ffwb-farbprobe {
+	display: inline-block;
+	width: 24px;
+	height: 24px;
+	vertical-align: middle;
+	border: 1px solid #8c8f94;
+}
+.ffwb-admin .ffwb-formulierungshilfe {
+	background: #fcf9e8;
+	border-left: 4px solid #dba617;
+	padding: 8px 12px;
+}
+.ffwb-admin .ffwb-marke {
+	display: inline-block;
+	padding: 0 6px;
+	background: #f0f0f1;
+	border: 1px solid #c3c4c7;
+	font-size: 12px;
+}
+.ffwb-admin .ffwb-export {
+	margin: 8px 0 12px;
+}

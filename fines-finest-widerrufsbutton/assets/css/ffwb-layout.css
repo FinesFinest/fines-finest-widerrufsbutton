@@ -1,0 +1,161 @@
+/* Fines Finest Widerrufsbutton: Aufbau des Formulars. Farben und Schriften kommen vom Theme oder aus ffwb-farben.css. */
+.ffwb {
+	max-width: 640px;
+	margin: 0 0 24px;
+	box-sizing: border-box;
+}
+.ffwb *,
+.ffwb *::before,
+.ffwb *::after {
+	box-sizing: border-box;
+}
+.ffwb [hidden] {
+	display: none;
+}
+.ffwb-schritt-titel {
+	font-size: 1.15em;
+	margin: 0 0 10px;
+}
+.ffwb-hinweis {
+	margin: 0 0 16px;
+}
+.ffwb-namen {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 0 16px;
+}
+.ffwb-feld {
+	margin: 0 0 18px;
+}
+.ffwb-label {
+	display: block;
+	font-weight: 600;
+	margin: 0 0 6px;
+}
+.ffwb-eingabe {
+	display: block;
+	width: 100%;
+	min-height: 44px;
+	padding: 10px 12px;
+	font: inherit;
+	border: 1px solid #6b7375;
+	border-radius: 4px;
+	background: #fff;
+	color: inherit;
+}
+.ffwb-hilfe {
+	margin: 6px 0 0;
+	font-size: 0.9em;
+}
+.ffwb-feldfehler {
+	margin: 6px 0 0;
+	font-size: 0.9em;
+	font-weight: 600;
+	color: #9b2c2c;
+}
+.ffwb-feld--fehler .ffwb-eingabe,
+.ffwb-eingabe[aria-invalid="true"] {
+	border-color: #9b2c2c;
+	border-width: 2px;
+}
+.ffwb-fehlerkasten {
+	background: #fff4f4;
+	border-left: 3px solid #9b2c2c;
+	padding: 12px 14px;
+	margin: 0 0 16px;
+	color: #3a1414;
+}
+.ffwb-fehlerkasten p {
+	margin: 0;
+}
+.ffwb-fehlerkasten a {
+	color: inherit;
+	text-decoration: underline;
+}
+.ffwb-knoepfe {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
+	margin: 8px 0 0;
+}
+.ffwb-knopf {
+	min-height: 44px;
+	min-width: 44px;
+	padding: 10px 20px;
+	font: inherit;
+	font-weight: 600;
+	border: 1px solid currentColor;
+	border-radius: 4px;
+	cursor: pointer;
+	line-height: 1.3;
+}
+.ffwb-knopf[disabled] {
+	cursor: wait;
+	opacity: 0.7;
+}
+.ffwb-schritt2 {
+	padding: 16px 18px;
+	margin: 0 0 8px;
+	border-left: 3px solid currentColor;
+}
+.ffwb-schritt2 p {
+	margin: 0 0 10px;
+}
+.ffwb-erklaerung {
+	font-weight: 600;
+}
+.ffwb-liste {
+	display: grid;
+	grid-template-columns: max-content 1fr;
+	gap: 4px 14px;
+	margin: 0 0 12px;
+}
+.ffwb-liste dt {
+	font-weight: 600;
+}
+.ffwb-liste dd {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+.ffwb-danke {
+	padding: 16px 18px;
+	border-left: 3px solid currentColor;
+}
+.ffwb-danke p:last-child {
+	margin-bottom: 0;
+}
+.ffwb-eingabe:focus-visible,
+.ffwb-knopf:focus-visible,
+.ffwb a:focus-visible,
+.ffwb-schritt2:focus,
+.ffwb-danke:focus,
+.ffwb-fehlerkasten:focus {
+	outline: 3px solid currentColor;
+	outline-offset: 3px;
+}
+.ffwb-redaktion {
+	padding: 8px 12px;
+	border: 1px dashed #6b7375;
+	font-size: 0.9em;
+}
+@media (max-width: 480px) {
+	.ffwb-namen {
+		grid-template-columns: 1fr;
+	}
+	.ffwb-liste {
+		grid-template-columns: 1fr;
+		gap: 0;
+	}
+	.ffwb-liste dd {
+		margin: 0 0 8px;
+	}
+	.ffwb-knopf {
+		width: 100%;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.ffwb * {
+		transition: none;
+		animation: none;
+	}
+}

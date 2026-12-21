@@ -1,0 +1,495 @@
+<?php
+/**
+ * Gemeinsamer Kern: Bereinigung, Bremse, Eingangsbestätigung, Warnungen, Sammelbericht.
+ *
+ * Portiert aus dem Snippet ffw-widerrufsbutton.php (Paket 1.0, geprüft am 21.12.2026). Die Logik ist
+ * gleich geblieben, nur Struktur und Präfix sind neu. Beide Wege (eigenes Formular, Fluent Forms)
+ * rufen nach einem Eingang verarbeiten() auf.
+ *
+ * @package FinesFinestWiderrufsbutton
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Kernlogik.
+ */
+class FFWB_Kern {
+
+	/**
+	 * Jetzt als Zeitstempel. Tests verschieben die Zeit über den Filter ffwb_now.
+	 *
+	 * @return int
+	 */
+	public static function now() {
+		return (int) apply_filters( 'ffwb_now', time() );
+	}
+
+	/**
+	 * Eingangszeit in deutscher Zeit mit MEZ/MESZ (wie ffw_zeit()).
+	 *
+	 * @param int|null $ts Zeitstempel, sonst jetzt.
+	 * @return string
+	 */
+	public static function zeit( $ts = null ) {
+		$ts = null === $ts ? self::now() : (int) $ts;
+		$d  = new DateTime( '@' . $ts );
+		$d->setTimezone( new DateTimeZone( 'Europe/Berlin' ) );
+		return $d->format( 'd.m.Y, H:i:s' ) . ' Uhr (deutsche Zeit, ' . ( '1' === $d->format( 'I' ) ? 'MESZ' : 'MEZ' ) . ')';
+	}
+
+	/**
+	 * Freitext: Steuerzeichen raus, Links entschärft, gekürzt (wie ffw_clean()).
+	 *
+	 * @param mixed $v   Wert.
+	 * @param int   $max Höchstlänge.
+	 * @return string
+	 */
+	public static function clean( $v, $max ) {
+		$v = is_scalar( $v ) ? (string) $v : '';
+		$v = wp_strip_all_tags( wp_check_invalid_utf8( $v, true ) );
+		$v = (string) preg_replace( '/[\p{C}\x{2028}\x{2029}]+/u', ' ', $v );
+		$v = (string) preg_replace( '~[:/@\\\\]+~u', ' ', $v );
+		$v = (string) preg_replace( '/(?<=[\p{L}\p{N}])\.(?=[\p{L}\p{N}])/u', ' ', $v );
+		$v = trim( (string) preg_replace( '/\s+/u', ' ', $v ) );
+		return mb_substr( $v, 0, $max );
+	}
+
+	/**
+	 * Namen: nur Buchstaben, Leerzeichen, Bindestrich, Apostroph, Punkt am Wortende (wie ffw_name()).
+	 *
+	 * @param mixed $v Wert.
+	 * @return string
+	 */
+	public static function name( $v ) {
+		$v = is_scalar( $v ) ? wp_check_invalid_utf8( (string) $v, true ) : '';
+		$v = (string) preg_replace( '/[^\p{L}\p{M} .\'\x{2019}-]/u', '', $v );
+		$v = (string) preg_replace( '/\.(?=\S)/u', ' ', $v );
+		$w = preg_split( '/\s+/u', trim( $v ), -1, PREG_SPLIT_NO_EMPTY );
+		return mb_substr( implode( ' ', array_slice( (array) $w, 0, 4 ) ), 0, 50 );
+	}
+
+	/**
+	 * Vertrag und Datum: wenige Zeichen, Punkte nur zwischen Ziffern, keine IP-Adressen (wie ffw_frei()).
+	 *
+	 * @param mixed $v   Wert.
+	 * @param int   $max Höchstlänge.
+	 * @return string
+	 */
+	public static function frei( $v, $max ) {
+		$v = is_scalar( $v ) ? wp_check_invalid_utf8( (string) $v, true ) : '';
+		if ( class_exists( 'Normalizer' ) ) {
+			$n = Normalizer::normalize( $v, Normalizer::FORM_KC );
+			if ( is_string( $n ) ) {
+				$v = $n;
+			}
+		}
+		$v = (string) preg_replace( '/\[\.\]|[\x{3002}\x{FF0E}\x{FF61}\x{2024}\x{2027}\x{00B7}\x{2219}]/u', ' ', $v );
+		$v = (string) preg_replace( '/(?<!\d)\.|\.(?!\d)/u', ' ', $v );
+		$v = (string) preg_replace( '/[^\p{L}\p{M}\p{N} .#&+,()!?\'\x{2019}\/-]/u', ' ', $v );
+		$v = (string) preg_replace( '~/{2,}~', ' ', $v );
+		$v = (string) preg_replace_callback(
+			'/\d+(?:\.\d+){3,}/',
+			function ( $m ) {
+				return str_replace( '.', ' ', $m[0] );
+			},
+			$v
+		);
+		$v = trim( (string) preg_replace( '/\s+/u', ' ', $v ) );
+		return mb_substr( $v, 0, $max );
+	}
+
+	/**
+	 * Datum (freiwillig).
+	 *
+	 * @param mixed $v Wert.
+	 * @return string
+	 */
+	public static function datum( $v ) {
+		return self::frei( $v, 20 );
+	}
+
+	/**
+	 * Gültige E-Mail-Adresse oder leer (wie im Snippet: is_email und unverändert durch sanitize_email).
+	 *
+	 * @param mixed $roh Eingabe.
+	 * @return string
+	 */
+	public static function email( $roh ) {
+		$roh = is_scalar( $roh ) ? trim( (string) $roh ) : '';
+		return ( '' !== $roh && mb_strlen( $roh ) <= 190 && is_email( $roh ) && sanitize_email( $roh ) === $roh ) ? $roh : '';
+	}
+
+	/**
+	 * Echte Besucher-IP? Leer, privat oder reserviert (Website hinter Proxy) = keine IP-Stufe.
+	 *
+	 * @return bool
+	 */
+	public static function ip_echt() {
+		$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+		return '' !== $ip && false !== filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE );
+	}
+
+	/**
+	 * Schlüssel der Verbindung. IPv6 auf /64 gekürzt, IPv4-in-IPv6 als IPv4.
+	 *
+	 * @return string
+	 */
+	public static function ip_schluessel() {
+		$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+		if ( false !== strpos( $ip, ':' ) ) {
+			$bin = @inet_pton( $ip ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			if ( false !== $bin && 16 === strlen( $bin ) ) {
+				$ip = ( str_repeat( "\0", 10 ) . "\xff\xff" === substr( $bin, 0, 12 ) ) ? inet_ntop( substr( $bin, 12 ) ) : bin2hex( substr( $bin, 0, 8 ) ) . '::/64';
+			}
+		}
+		return $ip;
+	}
+
+	/**
+	 * Empfänger zusammenführen: Teil ab „+“ weg, bei Gmail Punkte weg.
+	 *
+	 * @param string $mail Adresse.
+	 * @return string
+	 */
+	public static function adress_schluessel( $mail ) {
+		$mail = strtolower( $mail );
+		$at   = strrpos( $mail, '@' );
+		if ( false === $at ) {
+			return $mail;
+		}
+		$lok = substr( $mail, 0, $at );
+		$dom = substr( $mail, $at + 1 );
+		$lok = preg_replace( '/\+.*$/', '', $lok );
+		if ( in_array( $dom, array( 'gmail.com', 'googlemail.com' ), true ) ) {
+			$lok = str_replace( '.', '', $lok );
+			$dom = 'gmail.com';
+		}
+		return $lok . '@' . $dom;
+	}
+
+	/**
+	 * Zähler für die Bremse. true = Grenze überschritten. Die Laufzeit wird nicht verlängert.
+	 *
+	 * @param string $schluessel Schlüssel.
+	 * @param int    $max        Grenze.
+	 * @param int    $sekunden   Zeitfenster.
+	 * @return bool
+	 */
+	public static function bremse( $schluessel, $max, $sekunden ) {
+		$k     = 'ffwb_rl_' . substr( wp_hash( $schluessel ), 0, 24 );
+		$jetzt = self::now();
+		$z     = get_transient( $k );
+		if ( ! is_array( $z ) || empty( $z['bis'] ) || $z['bis'] <= $jetzt ) {
+			$z = array(
+				'n'   => 0,
+				'bis' => $jetzt + $sekunden,
+			);
+		}
+		++$z['n'];
+		set_transient( $k, $z, max( 1, $z['bis'] - $jetzt ) );
+		return $z['n'] > $max;
+	}
+
+	/**
+	 * Test-Schalter: Adresse für eine zusätzliche Blindkopie, gültig höchstens zwei Stunden.
+	 * Ein Schalter mit längerer oder fehlender Laufzeit wird gelöscht.
+	 *
+	 * @return string Adresse oder leer.
+	 */
+	public static function test_adresse() {
+		$t = get_option( 'ffwb_test', array() );
+		if ( ! is_array( $t ) || empty( $t['adresse'] ) ) {
+			return '';
+		}
+		$bis   = isset( $t['bis'] ) ? (int) $t['bis'] : 0;
+		$jetzt = self::now();
+		if ( $bis <= $jetzt || $bis > $jetzt + 2 * HOUR_IN_SECONDS + 60 ) {
+			delete_option( 'ffwb_test' );
+			return '';
+		}
+		$a = (string) $t['adresse'];
+		return ( is_email( $a ) && sanitize_email( $a ) === $a ) ? $a : '';
+	}
+
+	/**
+	 * Test-Schalter setzen (höchstens zwei Stunden) oder ausschalten.
+	 *
+	 * @param string $adresse  Adresse, leer = aus.
+	 * @param int    $sekunden Laufzeit.
+	 * @return bool Ob der Schalter jetzt an ist.
+	 */
+	public static function test_setzen( $adresse, $sekunden = 7200 ) {
+		$adresse  = trim( (string) $adresse );
+		$sekunden = min( 2 * HOUR_IN_SECONDS, max( 60, (int) $sekunden ) );
+		if ( '' === $adresse || ! is_email( $adresse ) || sanitize_email( $adresse ) !== $adresse ) {
+			delete_option( 'ffwb_test' );
+			return false;
+		}
+		update_option(
+			'ffwb_test',
+			array(
+				'adresse' => $adresse,
+				'bis'     => self::now() + $sekunden,
+			),
+			false
+		);
+		return true;
+	}
+
+	/**
+	 * Empfänger aller Warnungen: Postfach, solange nicht eingerichtet die Admin-Adresse.
+	 *
+	 * @return string
+	 */
+	public static function warn_an() {
+		$pf = (string) FFWB_Settings::get( 'postfach' );
+		return ( FFWB_Settings::eingerichtet() && '' !== $pf ) ? $pf : (string) get_option( 'admin_email' );
+	}
+
+	/**
+	 * Einzelwarnung. Ist das Stundenbudget voll, kommt der Eintrag in den Sammelbericht.
+	 *
+	 * @param array  $w      betreff, text.
+	 * @param int    $nr     Eintragsnummer.
+	 * @param string $quelle eigen oder fluent.
+	 */
+	public static function warnung( $w, $nr, $quelle ) {
+		try {
+			$b = FFWB_Settings::get( 'bremse' );
+			if ( self::bremse( 'warnung|stunde', $b['warnungen_stunde'], HOUR_IN_SECONDS ) ) {
+				self::offen_merken( $nr, $quelle, 'Warnung gebremst' );
+				return;
+			}
+			if ( ! wp_mail( self::warn_an(), $w['betreff'], $w['text'], array( 'Content-Type: text/plain; charset=UTF-8' ) ) ) {
+				self::log( 'Warnmail nicht verschickt: ' . $w['betreff'] );
+				self::offen_merken( $nr, $quelle, 'Warnmail fehlgeschlagen' );
+			}
+		} catch ( \Throwable $t ) {
+			self::log( 'Warnung nicht verschickt: ' . $w['betreff'] . ' / ' . $t->getMessage() );
+			self::offen_merken( $nr, $quelle, 'Warnmail fehlgeschlagen' );
+		}
+	}
+
+	/**
+	 * Eintrag für den Sammelbericht merken. Der Bericht geht spätestens nach einer Stunde raus.
+	 *
+	 * @param int    $nr     Eintragsnummer.
+	 * @param string $quelle eigen oder fluent.
+	 * @param string $grund  Grund.
+	 */
+	public static function offen_merken( $nr, $quelle, $grund ) {
+		$liste = get_option( 'ffwb_offen', array() );
+		if ( ! is_array( $liste ) ) {
+			$liste = array();
+		}
+		if ( count( $liste ) < 500 ) {
+			$liste[] = array(
+				'e' => (int) $nr,
+				'q' => 'fluent' === $quelle ? 'fluent' : 'eigen',
+				'z' => self::now(),
+				'g' => (string) $grund,
+			);
+		}
+		update_option( 'ffwb_offen', $liste, false );
+		if ( ! wp_next_scheduled( 'ffwb_sammelbericht' ) ) {
+			wp_schedule_single_event( time() + HOUR_IN_SECONDS, 'ffwb_sammelbericht' );
+		}
+	}
+
+	/**
+	 * Sammelbericht senden. Die Liste wird erst nach erfolgreichem Versand geleert.
+	 */
+	public static function sammelbericht_senden() {
+		if ( FFWB_Plugin::still() ) {
+			return;
+		}
+		$liste = get_option( 'ffwb_offen', array() );
+		if ( ! is_array( $liste ) || ! $liste ) {
+			return;
+		}
+		$zeilen = array();
+		$fluent = false;
+		$eigen  = false;
+		$tz     = new DateTimeZone( 'Europe/Berlin' );
+		foreach ( $liste as $x ) {
+			$q = isset( $x['q'] ) && 'fluent' === $x['q'] ? 'fluent' : 'eigen';
+			if ( 'fluent' === $q ) {
+				$fluent = true;
+			} else {
+				$eigen = true;
+			}
+			$zeilen[] = '- ' . ( 'fluent' === $q ? 'Fluent-Eintrag' : 'Eintrag' ) . ' #' . (int) ( isset( $x['e'] ) ? $x['e'] : 0 ) . ', ' . wp_date( 'd.m.Y H:i', (int) ( isset( $x['z'] ) ? $x['z'] : 0 ), $tz ) . ' Uhr: ' . ( isset( $x['g'] ) ? $x['g'] : '' );
+		}
+		$m  = FFWB_Texte::sammelbericht( $zeilen, $fluent, $eigen );
+		$ok = false;
+		try {
+			$ok = wp_mail( self::warn_an(), $m['betreff'], $m['text'], array( 'Content-Type: text/plain; charset=UTF-8' ) );
+		} catch ( \Throwable $t ) {
+			$ok = false;
+		}
+		if ( $ok ) {
+			delete_option( 'ffwb_offen' );
+			update_option( 'ffwb_sammelbericht_zuletzt', self::now(), false );
+		} elseif ( ! wp_next_scheduled( 'ffwb_sammelbericht' ) ) {
+			wp_schedule_single_event( time() + HOUR_IN_SECONDS, 'ffwb_sammelbericht' );
+		}
+	}
+
+	/**
+	 * Verarbeitet einen Eingang: Bremse, Eingangsbestätigung, ffwb_last, Warnung oder Sammelbericht.
+	 *
+	 * @param array $e quelle (eigen|fluent), nr (Eintragsnummer), vorname, nachname, email (roh),
+	 *                 vertrag (roh), datum (roh), spam (bool).
+	 * @return array gesendet (bool), gebremst (Stufe), spam (bool), zeit, daten.
+	 */
+	public static function verarbeiten( $e ) {
+		$quelle = isset( $e['quelle'] ) && 'fluent' === $e['quelle'] ? 'fluent' : 'eigen';
+		$nr     = isset( $e['nr'] ) ? (int) $e['nr'] : 0;
+		$zeit   = '';
+		$stufe  = '';
+		$spam   = ! empty( $e['spam'] );
+		$ok     = false;
+		$d      = array(
+			'name'    => '',
+			'email'   => '',
+			'vertrag' => '',
+			'datum'   => '',
+			'zeit'    => '',
+		);
+
+		// Liegt ein Sammelbericht seit über einer Stunde, ohne dass WP-Cron lief: jetzt nachschieben.
+		$liste = get_option( 'ffwb_offen', array() );
+		if ( is_array( $liste ) && $liste && ( self::now() - (int) ( isset( $liste[0]['z'] ) ? $liste[0]['z'] : self::now() ) ) > HOUR_IN_SECONDS ) {
+			self::sammelbericht_senden();
+		}
+
+		try {
+			$zeit = self::zeit();
+			$roh  = isset( $e['email'] ) && is_scalar( $e['email'] ) ? trim( (string) $e['email'] ) : '';
+			$mail = self::email( $roh );
+			$d    = array(
+				'name'    => trim( self::name( isset( $e['vorname'] ) ? $e['vorname'] : '' ) . ' ' . self::name( isset( $e['nachname'] ) ? $e['nachname'] : '' ) ),
+				'email'   => $mail,
+				'vertrag' => self::frei( isset( $e['vertrag'] ) ? $e['vertrag'] : '', 100 ),
+				'datum'   => self::datum( isset( $e['datum'] ) ? $e['datum'] : '' ),
+				'zeit'    => $zeit,
+			);
+
+			// Bremse stufenweise: Wer schon an einer Stufe hängt, verbraucht die nächsten Zähler nicht.
+			$b   = FFWB_Settings::get( 'bremse' );
+			$ipk = self::ip_schluessel();
+			if ( self::ip_echt() && ( self::bremse( 'ip|' . $ipk, $b['ip_stunde'], HOUR_IN_SECONDS ) || self::bremse( 'iptag|' . $ipk, $b['ip_tag'], DAY_IN_SECONDS ) ) ) {
+				$stufe = 'ip';
+			} elseif ( $mail && self::bremse( 'an|' . self::adress_schluessel( $mail ), $b['adresse_tag'], DAY_IN_SECONDS ) ) {
+				$stufe = 'adresse';
+			} elseif ( $mail && ! $spam && ( self::bremse( 'gesamt|stunde', $b['gesamt_stunde'], HOUR_IN_SECONDS ) || self::bremse( 'gesamt|tag', $b['gesamt_tag'], DAY_IN_SECONDS ) ) ) {
+				$stufe = 'gesamt';
+			}
+			$zu_viel = ( '' !== $stufe );
+			$pf      = (string) FFWB_Settings::get( 'postfach' );
+			$kopien  = $pf ? array( $pf ) : array();
+			$test    = self::test_adresse();
+			if ( '' !== $test ) {
+				$kopien[] = $test;
+			}
+			$bereit = FFWB_Settings::eingerichtet();
+			if ( $mail && ! $zu_viel && ! $spam && $pf && $bereit ) {
+				$alt = function ( $phpmailer ) use ( $d ) {
+					$phpmailer->AltBody = FFWB_Texte::bestaetigung_text( $d ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+				};
+				add_action( 'phpmailer_init', $alt );
+				try {
+					$ok = wp_mail(
+						$mail,
+						FFWB_Texte::bestaetigung_betreff(),
+						FFWB_Texte::bestaetigung_mail( $d ),
+						array(
+							'Content-Type: text/html; charset=UTF-8',
+							'From: ' . FFWB_Settings::get( 'absender_name' ) . ' <' . $pf . '>',
+							'Reply-To: ' . $pf,
+							'Bcc: ' . implode( ', ', $kopien ),
+						)
+					);
+				} finally {
+					remove_action( 'phpmailer_init', $alt );
+				}
+			}
+			update_option(
+				'ffwb_last',
+				array(
+					'zeit'                  => $zeit,
+					'ts'                    => self::now(),
+					'entry'                 => $nr,
+					'quelle'                => $quelle,
+					'bestaetigung_gesendet' => (bool) $ok,
+					'gebremst'              => $stufe,
+					'spam'                  => $spam,
+					'testkopie'             => ( count( $kopien ) > 1 ),
+				),
+				false
+			);
+
+			// Einzelwarnung nur für wahrscheinlich echte Fälle. Flut (Verbindung, gesamt) und Spam: höchstens eine Warnung
+			// je Verbindung bzw. gesamt pro Stunde, alle übrigen Einträge kommen in den Sammelbericht. Nichts geht still verloren.
+			$warnen = ! $ok;
+			if ( ! $ok && $spam ) {
+				self::offen_merken( $nr, $quelle, 'als Spam markiert' );
+				$warnen = false;
+			} elseif ( ! $ok && 'ip' === $stufe && self::bremse( 'ipwarn|' . $ipk, 1, HOUR_IN_SECONDS ) ) {
+				self::offen_merken( $nr, $quelle, 'zu viele von derselben Verbindung' );
+				$warnen = false;
+			} elseif ( ! $ok && 'gesamt' === $stufe && self::bremse( 'gesamtwarn', 1, HOUR_IN_SECONDS ) ) {
+				self::offen_merken( $nr, $quelle, 'zu viele insgesamt' );
+				$warnen = false;
+			}
+			if ( $warnen ) {
+				if ( ! $pf || ! $bereit ) {
+					$grund = FFWB_Texte::warn_grund( 'einrichtung', FFWB_Texte::fehlt_text( FFWB_Settings::fehlt() ) );
+				} elseif ( ! $mail ) {
+					$grund = FFWB_Texte::warn_grund( 'adresse', self::clean( $roh, 120 ) );
+				} elseif ( $zu_viel ) {
+					$grund = FFWB_Texte::warn_grund( 'ip' === $stufe ? 'ip' : ( 'adresse' === $stufe ? 'adresse_tag' : 'gesamt' ) );
+				} else {
+					$grund = FFWB_Texte::warn_grund( 'versand' );
+				}
+				self::warnung( FFWB_Texte::warnung( $nr, $quelle, $zeit, $grund, $d ), $nr, $quelle );
+			}
+		} catch ( \Throwable $t ) {
+			update_option(
+				'ffwb_last',
+				array(
+					'zeit'                  => $zeit,
+					'ts'                    => self::now(),
+					'entry'                 => $nr,
+					'quelle'                => $quelle,
+					'bestaetigung_gesendet' => false,
+					'fehler'                => mb_substr( $t->getMessage(), 0, 200 ),
+				),
+				false
+			);
+			self::warnung( FFWB_Texte::fehler_warnung( $nr, $quelle, $zeit, $t->getMessage() ), $nr, $quelle );
+		}
+
+		return array(
+			'gesendet' => (bool) $ok,
+			'gebremst' => $stufe,
+			'spam'     => $spam,
+			'zeit'     => $zeit,
+			'daten'    => $d,
+		);
+	}
+
+	/**
+	 * Fehlerprotokoll, nur mit WP_DEBUG_LOG.
+	 *
+	 * @param string $m Meldung.
+	 */
+	public static function log( $m ) {
+		if ( defined( 'WP_DEBUG_LOG' ) && WP_DEBUG_LOG ) {
+			error_log( 'FFWB Widerruf: ' . $m ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+		}
+	}
+}

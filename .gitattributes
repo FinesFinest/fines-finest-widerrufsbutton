@@ -1,0 +1,11 @@
+# Beim Export (git archive, GitHub-Quell-ZIP) weglassen: ins Paket gehoert nur der Plugin-Ordner.
+.github/        export-ignore
+.gitattributes  export-ignore
+.gitignore      export-ignore
+tests/          export-ignore
+docs/           export-ignore
+bin/            export-ignore
+
+# Zeilenenden immer LF, Sprachdateien sind binaer.
+*      text=auto eol=lf
+*.mo   binary

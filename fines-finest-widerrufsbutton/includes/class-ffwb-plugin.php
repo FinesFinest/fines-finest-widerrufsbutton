@@ -1,0 +1,57 @@
+<?php
+/**
+ * Start: Hooks verbinden.
+ *
+ * @package FinesFinestWiderrufsbutton
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Plugin.
+ */
+class FFWB_Plugin {
+
+	/**
+	 * Hooks.
+	 */
+	public static function init() {
+		add_action( 'plugins_loaded', array( 'FFWB_Install', 'version_pruefen' ), 20 );
+		add_action( 'init', array( __CLASS__, 'auf_init' ) );
+		add_action( 'ffwb_sammelbericht', array( 'FFWB_Kern', 'sammelbericht_senden' ) );
+		add_action( 'update_option_' . FFWB_Settings::OPTION, array( 'FFWB_Settings', 'reset' ) );
+
+		// Snippet erkennen: wp_loaded läuft nach plugins_loaded und init, also nach WPCode.
+		add_action( 'wp_loaded', array( 'FFWB_Snippet', 'erkennen' ) );
+		add_action( 'admin_init', array( 'FFWB_Snippet', 'erkennen' ) );
+
+		FFWB_Fluent::init();
+		FFWB_Fuss::init();
+		FFWB_Privacy::init();
+		if ( is_admin() ) {
+			FFWB_Admin::init();
+		}
+		if ( class_exists( 'FFWB_Updater' ) ) {
+			FFWB_Updater::init();
+		}
+	}
+
+	/**
+	 * Auf init: Shortcode, Block, REST, Formular.
+	 */
+	public static function auf_init() {
+		FFWB_Formular::init();
+	}
+
+	/**
+	 * Bleibt das Plugin still? Ja, solange das WPCode-Snippet in diesem Aufruf läuft.
+	 * Geprüft zum Zeitpunkt jeder Aktion, nie doppelt Mails.
+	 *
+	 * @return bool
+	 */
+	public static function still() {
+		return (bool) apply_filters( 'ffwb_still', FFWB_Snippet::aktiv() );
+	}
+}
