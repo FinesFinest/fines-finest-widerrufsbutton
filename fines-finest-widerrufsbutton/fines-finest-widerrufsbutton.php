@@ -40,6 +40,10 @@ require_once FFWB_DIR . 'includes/class-ffwb-status.php';
 require_once FFWB_DIR . 'includes/class-ffwb-einrichtung.php';
 require_once FFWB_DIR . 'includes/class-ffwb-privacy.php';
 require_once FFWB_DIR . 'includes/class-ffwb-admin.php';
+require_once FFWB_DIR . 'includes/kanzlei/interface-ffwb-pruefstelle.php';
+require_once FFWB_DIR . 'includes/kanzlei/class-ffwb-pruefstelle-manuell.php';
+require_once FFWB_DIR . 'includes/kanzlei/class-ffwb-pruefung.php';
+require_once FFWB_DIR . 'includes/kanzlei/class-ffwb-pruefung-admin.php';
 require_once FFWB_DIR . 'includes/class-ffwb-plugin.php';
 
 if ( file_exists( FFWB_DIR . 'includes/class-ffwb-updater.php' ) ) {

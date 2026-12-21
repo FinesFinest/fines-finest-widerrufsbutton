@@ -69,3 +69,62 @@
 .ffwb-admin .ffwb-export {
 	margin: 8px 0 12px;
 }
+/* Rechtstexte und Prüfung. Status immer mit Farbe und Text. */
+.ffwb-admin .ffwb-pstatus {
+	display: inline-block;
+	padding: 1px 8px;
+	border-radius: 3px;
+	font-weight: 600;
+	color: #fff;
+	background: #50575e;
+}
+.ffwb-admin .ffwb-pstatus--uebergeben {
+	background: #2271b1;
+}
+.ffwb-admin .ffwb-pstatus--geprueft {
+	background: #00702f;
+}
+.ffwb-admin .ffwb-pstatus--geaendert {
+	background: #b32d2e;
+}
+.ffwb-admin .ffwb-pstatus-zusatz {
+	color: #b32d2e;
+	font-weight: 600;
+}
+.ffwb-admin .ffwb-knopfzeile {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin: 8px 0;
+}
+.ffwb-admin .ffwb-bausteine th[scope="row"] {
+	font-weight: 400;
+}
+.ffwb-admin .ffwb-zugang {
+	border: 1px solid #c3c4c7;
+	padding: 4px 12px;
+	margin: 0 0 12px;
+}
+.ffwb-admin .ffwb-tabelle code {
+	word-break: break-all;
+}
+@media (max-width: 600px) {
+	.ffwb-admin .ffwb-karte {
+		padding: 4px 12px 12px;
+	}
+	.ffwb-admin .ffwb-bausteine th,
+	.ffwb-admin .ffwb-bausteine td {
+		display: block;
+		width: auto;
+	}
+	.ffwb-admin .ffwb-bausteine thead {
+		display: none;
+	}
+	.ffwb-admin .ffwb-bausteine td[data-label]::before {
+		content: attr(data-label) ": ";
+		font-weight: 600;
+	}
+}
+.ffwb-admin .ffwb-karte select {
+	max-width: 100%;
+}

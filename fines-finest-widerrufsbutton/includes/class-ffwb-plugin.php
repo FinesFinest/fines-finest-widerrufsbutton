@@ -30,8 +30,10 @@ class FFWB_Plugin {
 		FFWB_Fluent::init();
 		FFWB_Fuss::init();
 		FFWB_Privacy::init();
+		FFWB_Pruefung::init();
 		if ( is_admin() ) {
 			FFWB_Admin::init();
+			FFWB_Pruefung_Admin::init();
 		}
 		if ( class_exists( 'FFWB_Updater' ) ) {
 			FFWB_Updater::init();

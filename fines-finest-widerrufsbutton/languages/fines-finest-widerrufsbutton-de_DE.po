@@ -11,7 +11,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-21T20:26:00+00:00\n"
+"POT-Creation-Date: 2026-12-21T20:54:56+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: fines-finest-widerrufsbutton\n"
@@ -65,6 +65,8 @@ msgstr "Einträge"
 #: includes/class-ffwb-admin.php:105
 #: includes/class-ffwb-admin.php:980
 #: includes/class-ffwb-admin.php:1060
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:249
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:261
 msgid "Status"
 msgstr "Status"
 
@@ -126,6 +128,7 @@ msgstr "Anschrift (noch die Beispieladresse)"
 #: includes/class-ffwb-admin.php:218
 #: includes/class-ffwb-admin.php:233
 #: includes/class-ffwb-admin.php:241
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:152
 msgid "Withdrawal button:"
 msgstr "Widerrufsbutton:"
 
@@ -310,6 +313,13 @@ msgstr "Das Fluent-Formular ließ sich nicht anlegen: %s"
 #: includes/class-ffwb-admin.php:827
 #: includes/class-ffwb-admin.php:1011
 #: includes/class-ffwb-updater.php:294
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:556
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:577
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:600
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:621
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:635
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:652
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:695
 msgid "You are not allowed to do this."
 msgstr "Das darfst du nicht."
 
@@ -1166,6 +1176,499 @@ msgstr "Gerade geprüft: %s"
 #: includes/class-ffwb-updater.php:336
 msgid "Check for updates now"
 msgstr "Jetzt auf Updates prüfen"
+
+#: includes/kanzlei/class-ffwb-pruefstelle-manuell.php:35
+msgid "Manual (download and enter the result by hand)"
+msgstr "Manuell (herunterladen und Ergebnis von Hand eintragen)"
+
+#: includes/kanzlei/class-ffwb-pruefstelle-manuell.php:44
+msgid "You download the review package and pass it on to your law firm yourself. Nothing is sent from this website. When the review is done, you enter the result here."
+msgstr "Du lädst das Prüfpaket herunter und gibst es selbst an deine Kanzlei. Von dieser Website wird nichts gesendet. Ist die Prüfung fertig, trägst du das Ergebnis hier ein."
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:41
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:165
+#: includes/kanzlei/class-ffwb-pruefung.php:1084
+msgid "Legal texts and review"
+msgstr "Rechtstexte und Prüfung"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:65
+msgid "Copied."
+msgstr "Kopiert."
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:66
+msgid "Copying did not work. Select the text and copy it with Ctrl+C."
+msgstr "Kopieren hat nicht geklappt. Markier den Text und kopier ihn mit Strg+C."
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:104
+msgid "Draft"
+msgstr "Entwurf"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:105
+msgid "Sent for review"
+msgstr "Zur Prüfung übergeben"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:106
+msgid "Checked"
+msgstr "Geprüft"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:107
+msgid "Changed after review"
+msgstr "Nach Prüfung geändert"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:119
+msgid "received"
+msgstr "eingegangen"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:120
+msgid "in review"
+msgstr "in Prüfung"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:121
+msgid "finished"
+msgstr "fertig"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:122
+msgid "rejected"
+msgstr "abgelehnt"
+
+#. translators: %d: number of text blocks
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:156
+#, php-format
+msgid "%d legal text has changed since it was checked. The checked version no longer matches the text on your website. Have the new version checked."
+msgid_plural "%d legal texts have changed since they were checked. The checked versions no longer match the texts on your website. Have the new versions checked."
+msgstr[0] "%d Rechtstext hat sich nach der Prüfung geändert. Die geprüfte Fassung passt nicht mehr zum Text auf deiner Website. Lass die neue Fassung prüfen."
+msgstr[1] "%d Rechtstexte haben sich nach der Prüfung geändert. Die geprüften Fassungen passen nicht mehr zu den Texten auf deiner Website. Lass die neuen Fassungen prüfen."
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:177
+msgid "Review service saved."
+msgstr "Prüfstelle gespeichert."
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:178
+msgid "Consent saved."
+msgstr "Zustimmung gespeichert."
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:179
+msgid "Consent withdrawn. Nothing will be sent to this review service."
+msgstr "Zustimmung widerrufen. An diese Prüfstelle wird nichts mehr gesendet."
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:180
+msgid "Not saved: please tick the box first."
+msgstr "Nicht gespeichert: Setz bitte zuerst das Häkchen."
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:181
+msgid "All texts are marked as sent for review."
+msgstr "Alle Texte sind als „zur Prüfung übergeben“ vermerkt."
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:182
+msgid "Status updated."
+msgstr "Stand abgefragt."
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:183
+msgid "Result saved."
+msgstr "Ergebnis gespeichert."
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:184
+msgid "Setting saved."
+msgstr "Einstellung gespeichert."
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:189
+msgid "That did not work."
+msgstr "Das hat nicht geklappt."
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:208
+msgid "changed since it was sent"
+msgstr "seit der Übergabe geändert"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:227
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:493
+msgid "These texts are a drafting aid. You approve them. The plugin does not replace legal advice."
+msgstr "Diese Texte sind eine Formulierungshilfe. Du gibst sie frei. Das Plugin ersetzt keine Rechtsberatung."
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:228
+msgid "The withdrawal button always works, whatever the review status. Each text gets a new version as soon as its wording changes, for example after you change the settings or after a plugin update."
+msgstr "Der Widerrufsbutton funktioniert immer, egal wie der Prüfstand ist. Jeder Text bekommt eine neue Fassung, sobald sich sein Wortlaut ändert. Zum Beispiel nach einer Änderung der Einstellungen oder nach einem Update des Plugins."
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:244
+msgid "Text blocks"
+msgstr "Bausteine"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:247
+msgid "Text block"
+msgstr "Baustein"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:248
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:260
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:515
+msgid "Version"
+msgstr "Fassung"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:250
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:270
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:515
+msgid "Checksum"
+msgstr "Prüfsumme"
+
+#. translators: 1: who checked, 2: date, 3: version
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:264
+#, php-format
+msgid "Checked by %1$s on %2$s (version %3$d)"
+msgstr "Geprüft von %1$s am %2$s (Fassung %3$d)"
+
+#. translators: 1: date, 2: version
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:267
+#, php-format
+msgid "Sent on %1$s (version %2$d)"
+msgstr "Übergeben am %1$s (Fassung %2$d)"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:273
+msgid "Click a text block to view the text, copy it and see all versions."
+msgstr "Klick auf einen Baustein, um den Text zu sehen, zu kopieren und alle Fassungen anzuzeigen."
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:280
+msgid "Review package"
+msgstr "Prüfpaket"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:281
+msgid "All text blocks in their current version with number and checksum, plus the settings that matter legally. Without data of people who withdrew, without entries and without access data."
+msgstr "Alle Bausteine in der aktuellen Fassung mit Nummer und Prüfsumme. Dazu die Einstellungen, die rechtlich zählen. Ohne Daten von Personen, die widerrufen haben. Ohne Einträge und ohne Zugangsdaten."
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:284
+msgid "Download for printing (HTML)"
+msgstr "Zum Ausdrucken herunterladen (HTML)"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:285
+msgid "Download as data file (JSON)"
+msgstr "Als Datendatei herunterladen (JSON)"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:306
+msgid "Review service"
+msgstr "Prüfstelle"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:311
+msgid "Who checks the texts?"
+msgstr "Wer prüft die Texte?"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:321
+msgid "Access data"
+msgstr "Zugangsdaten"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:322
+msgid "Stored only in the database of this website. Never in the review package, never in notes."
+msgstr "Nur in der Datenbank dieser Website gespeichert. Nie im Prüfpaket, nie in Hinweisen."
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:328
+msgid "saved, leave empty to keep"
+msgstr "gespeichert, leer lassen zum Behalten"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:330
+msgid "Remove"
+msgstr "Entfernen"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:342
+msgid "Save review service"
+msgstr "Prüfstelle speichern"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:346
+msgid "Mark as sent"
+msgstr "Als übergeben vermerken"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:347
+msgid "Did you send the review package to your law firm? Mark it here. Nothing is sent from this website."
+msgstr "Hast du das Prüfpaket an deine Kanzlei geschickt? Vermerk das hier. Von dieser Website wird nichts gesendet."
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:351
+msgid "Name of the law firm (optional)"
+msgstr "Name der Kanzlei (freiwillig)"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:352
+msgid "Mark all texts as sent for review"
+msgstr "Alle Texte als „zur Prüfung übergeben“ vermerken"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:356
+msgid "Consent to the transfer"
+msgstr "Zustimmung zur Übertragung"
+
+#. translators: 1: date and time, 2: user name
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:362
+#, php-format
+msgid "Consent given on %1$s by %2$s."
+msgstr "Zustimmung erteilt am %1$s von %2$s."
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:364
+msgid "Withdraw consent"
+msgstr "Zustimmung widerrufen"
+
+#. translators: %s: name of the review service
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:368
+#, php-format
+msgid "I agree that this website sends the review package to %s: the legal texts and the settings listed in it. I have a contract or a data processing agreement with the law firm that covers this transfer. The package contains no data of people who withdrew."
+msgstr "Ich stimme zu, dass diese Website das Prüfpaket an %s sendet: die Rechtstexte und die darin aufgeführten Einstellungen. Mit der Kanzlei habe ich einen Vertrag oder einen Vertrag zur Auftragsverarbeitung (AVV), der diese Übertragung abdeckt. Das Paket enthält keine Daten von Personen, die widerrufen haben."
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:370
+msgid "Give consent"
+msgstr "Zustimmung erteilen"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:374
+msgid "Send for review"
+msgstr "Zur Prüfung senden"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:379
+msgid "Send review package now"
+msgstr "Prüfpaket jetzt senden"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:382
+msgid "Sending is locked until you give your consent above."
+msgstr "Senden ist gesperrt, bis du oben zustimmst."
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:388
+msgid "Last case"
+msgstr "Letzter Vorgang"
+
+#. translators: %s: name
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:390
+#, php-format
+msgid "Review service: %s"
+msgstr "Prüfstelle: %s"
+
+#. translators: %s: case number
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:392
+#, php-format
+msgid "Case number: %s"
+msgstr "Vorgangsnummer: %s"
+
+#. translators: %s: date and time
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:394
+#, php-format
+msgid "Sent on: %s"
+msgstr "Übergeben am: %s"
+
+#. translators: %s: status
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:396
+#, php-format
+msgid "Status: %s"
+msgstr "Stand: %s"
+
+#. translators: %s: message from the review service
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:399
+#, php-format
+msgid "Message: %s"
+msgstr "Meldung: %s"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:405
+msgid "Check status"
+msgstr "Stand abfragen"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:406
+msgid "Fetch result"
+msgstr "Ergebnis abholen"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:426
+msgid "Checked by (law firm or person)"
+msgstr "Geprüft von (Kanzlei oder Person)"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:427
+msgid "Date of the review"
+msgstr "Datum der Prüfung"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:428
+msgid "Notes from the review (optional)"
+msgstr "Hinweise aus der Prüfung (freiwillig)"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:437
+msgid "Enter the result"
+msgstr "Ergebnis eintragen"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:438
+msgid "Has your law firm checked the texts? Tick the texts that were checked in their current version. For an older version or an approved wording, open the text block."
+msgstr "Hat deine Kanzlei die Texte geprüft? Hak die Texte an, die in der aktuellen Fassung geprüft wurden. Für eine ältere Fassung oder einen freigegebenen Wortlaut öffne den Baustein."
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:442
+msgid "Checked texts"
+msgstr "Geprüfte Texte"
+
+#. translators: 1: text block title, 2: version
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:449
+#, php-format
+msgid "%1$s, version %2$d"
+msgstr "%1$s, Fassung %2$d"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:453
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:544
+msgid "Save result"
+msgstr "Ergebnis speichern"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:462
+msgid "Public review note"
+msgstr "Öffentlicher Prüfvermerk"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:463
+msgid "Off by default. When on, a small line below the form says who checked the texts and when. It only shows while every text visible on the page is checked in its current version."
+msgstr "Standardmäßig aus. Ist er an, steht unter dem Formular eine kleine Zeile, wer die Texte wann geprüft hat. Sie erscheint nur, solange jeder Text auf der Seite in der aktuellen Fassung geprüft ist."
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:466
+msgid "Currently not shown: not all texts on the page are checked in their current version."
+msgstr "Zurzeit nicht sichtbar: Nicht alle Texte auf der Seite sind in der aktuellen Fassung geprüft."
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:471
+msgid "Show the review note below the form"
+msgstr "Prüfvermerk unter dem Formular zeigen"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:472
+msgid "Save"
+msgstr "Speichern"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:491
+msgid "Back to all texts"
+msgstr "Zurück zu allen Texten"
+
+#. translators: 1: version, 2: date
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:498
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:539
+#, php-format
+msgid "Version %1$d from %2$s"
+msgstr "Fassung %1$d vom %2$s"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:500
+msgid "Copy text"
+msgstr "Text kopieren"
+
+#. translators: %s: checksum
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:502
+#, php-format
+msgid "Checksum (SHA-256): %s"
+msgstr "Prüfsumme (SHA-256): %s"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:505
+msgid "Notes from the review"
+msgstr "Hinweise aus der Prüfung"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:508
+msgid "Approved wording"
+msgstr "Freigegebener Wortlaut"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:509
+msgid "Copy approved wording"
+msgstr "Freigegebenen Wortlaut kopieren"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:514
+msgid "Versions"
+msgstr "Fassungen"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:515
+msgid "Created"
+msgstr "Entstanden"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:515
+msgid "Note"
+msgstr "Vermerk"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:519
+msgid "checked"
+msgstr "geprüft"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:522
+msgid "sent for review"
+msgstr "zur Prüfung übergeben"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:525
+msgid "current"
+msgstr "aktuell"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:532
+msgid "Enter the result for this text"
+msgstr "Ergebnis für diesen Text eintragen"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:536
+msgid "Checked version"
+msgstr "Geprüfte Fassung"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:543
+msgid "Approved wording (optional, if the law firm changed the text)"
+msgstr "Freigegebener Wortlaut (freiwillig, wenn die Kanzlei den Text geändert hat)"
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:581
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:609
+#: includes/kanzlei/class-ffwb-pruefung.php:764
+#: includes/kanzlei/class-ffwb-pruefung.php:820
+#: includes/kanzlei/class-ffwb-pruefung.php:853
+msgid "This review service is not registered."
+msgstr "Diese Prüfstelle ist nicht angemeldet."
+
+#: includes/kanzlei/class-ffwb-pruefung-admin.php:676
+msgid "Please tick at least one text."
+msgstr "Hak bitte mindestens einen Text an."
+
+#: includes/kanzlei/class-ffwb-pruefung.php:727
+msgid "The review service sent an answer in an unknown format."
+msgstr "Die Prüfstelle hat eine Antwort in einem unbekannten Format geschickt."
+
+#: includes/kanzlei/class-ffwb-pruefung.php:736
+msgid "The review service sent no valid case number."
+msgstr "Die Prüfstelle hat keine gültige Vorgangsnummer geschickt."
+
+#: includes/kanzlei/class-ffwb-pruefung.php:741
+msgid "The review service sent an unknown status."
+msgstr "Die Prüfstelle hat einen unbekannten Stand gemeldet."
+
+#: includes/kanzlei/class-ffwb-pruefung.php:746
+msgid "The message from the review service is too long or not text."
+msgstr "Die Meldung der Prüfstelle ist zu lang oder kein Text."
+
+#: includes/kanzlei/class-ffwb-pruefung.php:767
+#: includes/kanzlei/class-ffwb-pruefung.php:823
+#: includes/kanzlei/class-ffwb-pruefung.php:856
+msgid "Not sent: first give your consent to the transfer."
+msgstr "Nicht gesendet: Stimm zuerst der Übertragung zu."
+
+#: includes/kanzlei/class-ffwb-pruefung.php:773
+msgid "The review service reported an error. Nothing was marked as sent."
+msgstr "Die Prüfstelle hat einen Fehler gemeldet. Nichts wurde als übergeben vermerkt."
+
+#: includes/kanzlei/class-ffwb-pruefung.php:816
+#: includes/kanzlei/class-ffwb-pruefung.php:849
+msgid "There is no open case with a review service."
+msgstr "Es gibt keinen offenen Vorgang bei einer Prüfstelle."
+
+#: includes/kanzlei/class-ffwb-pruefung.php:828
+#: includes/kanzlei/class-ffwb-pruefung.php:861
+msgid "The review service reported an error."
+msgstr "Die Prüfstelle hat einen Fehler gemeldet."
+
+#: includes/kanzlei/class-ffwb-pruefung.php:877
+msgid "There is no result yet."
+msgstr "Es gibt noch kein Ergebnis."
+
+#: includes/kanzlei/class-ffwb-pruefung.php:881
+msgid "Please enter who checked the texts (at most 120 characters)."
+msgstr "Trag bitte ein, wer die Texte geprüft hat (höchstens 120 Zeichen)."
+
+#: includes/kanzlei/class-ffwb-pruefung.php:885
+msgid "Please enter a valid review date that is not in the future."
+msgstr "Trag bitte ein gültiges Datum der Prüfung ein, das nicht in der Zukunft liegt."
+
+#: includes/kanzlei/class-ffwb-pruefung.php:892
+msgid "The result names a text block this plugin does not know. Nothing was saved."
+msgstr "Das Ergebnis nennt einen Baustein, den das Plugin nicht kennt. Nichts wurde gespeichert."
+
+#. translators: 1: text block title, 2: version number
+#: includes/kanzlei/class-ffwb-pruefung.php:903
+#, php-format
+msgid "The result for \"%1$s\" (version %2$d) does not match any known version of this text. Nothing was saved. Please check the version and checksum."
+msgstr "Das Ergebnis für „%1$s“ (Fassung %2$d) passt zu keiner bekannten Fassung dieses Textes. Nichts wurde gespeichert. Prüf bitte Fassung und Prüfsumme."
+
+#: includes/kanzlei/class-ffwb-pruefung.php:912
+msgid "The notes are too long (at most 5000 characters). Nothing was saved."
+msgstr "Die Hinweise sind zu lang (höchstens 5000 Zeichen). Nichts wurde gespeichert."
+
+#: includes/kanzlei/class-ffwb-pruefung.php:919
+msgid "The approved text is too long (at most 50000 characters). Nothing was saved."
+msgstr "Der freigegebene Text ist zu lang (höchstens 50000 Zeichen). Nichts wurde gespeichert."
+
+#. translators: 1: number checked, 2: total, 3: number changed after review
+#: includes/kanzlei/class-ffwb-pruefung.php:1078
+#, php-format
+msgid "Legal texts: %1$d of %2$d checked, %3$d changed after review."
+msgstr "Rechtstexte: %1$d von %2$d geprüft, %3$d nach Prüfung geändert."
 
 #: blocks/widerrufsbutton/index.js:21
 msgid "The withdrawal form appears here on the website. Texts and colours come from the plugin settings."

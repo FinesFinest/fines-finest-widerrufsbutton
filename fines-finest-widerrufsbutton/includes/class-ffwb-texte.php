@@ -5,7 +5,7 @@
  *
  * Deutsch direkt im Quelltext (rechtlicher deutscher Inhalt), du/Sie und ich/wir aus den
  * Einstellungen. Jede Methode liefert für dieselben Einstellungen immer denselben Text.
- * Darauf baut die Versions- und Prüfsummenverwaltung (Teil B) auf: bausteine() listet die
+ * Darauf baut die Prüfung der Rechtstexte (includes/kanzlei) auf: bausteine() listet die
  * Bausteine, text( $id ) liefert den Text eines Bausteins.
  *
  * Wortlaut aus dem Snippet ffw-widerrufsbutton.php und ffw-textbausteine.md (Paket 1.0).
@@ -41,20 +41,47 @@ class FFWB_Texte {
 	}
 
 	/**
-	 * Liste der Bausteine, id => Titel. Für die Prüfung der Rechtstexte (Teil B).
+	 * Registry der Bausteine für die Prüfung der Rechtstexte: id => titel, callback.
+	 *
+	 * Jeder Callback liefert für dieselben Einstellungen immer denselben Text. Die Texte, die das Plugin
+	 * ausgibt, kommen aus denselben Methoden. Ändert sich ein Wortlaut, ändert sich die Prüfsumme.
 	 *
 	 * @return array
 	 */
 	public static function bausteine() {
 		return array(
-			'belehrung_absatz'   => 'Absatz für die Widerrufsbelehrung (Online-Funktion)',
-			'seite'              => 'Seite „Vertrag widerrufen“',
-			'formular'           => 'Formulartexte (Schritt 1, Hilfen, Fehlermeldungen)',
-			'zusammenfassung'    => 'Zusammenfassung (Schritt 2)',
-			'danke'              => 'Meldung nach dem Absenden',
-			'bestaetigung_mail'  => 'Eingangsbestätigung (E-Mail)',
-			'muster_formular'    => 'Muster-Widerrufsformular',
-			'datenschutz'        => 'Absatz für die Datenschutzerklärung',
+			'belehrung_absatz'  => array(
+				'titel'    => 'Absatz für die Widerrufsbelehrung (Online-Funktion)',
+				'callback' => array( __CLASS__, 'belehrung_absatz' ),
+			),
+			'seite'             => array(
+				'titel'    => 'Seite „Vertrag widerrufen“',
+				'callback' => array( __CLASS__, 'seite' ),
+			),
+			'formular'          => array(
+				'titel'    => 'Formulartexte (Beschriftungen, Hilfen, Fehlermeldungen)',
+				'callback' => array( __CLASS__, 'formular_text' ),
+			),
+			'zusammenfassung'   => array(
+				'titel'    => 'Zusammenfassung (Schritt 2)',
+				'callback' => array( __CLASS__, 'zusammenfassung' ),
+			),
+			'danke'             => array(
+				'titel'    => 'Meldung nach dem Absenden',
+				'callback' => array( __CLASS__, 'danke_baustein' ),
+			),
+			'bestaetigung_mail' => array(
+				'titel'    => 'Eingangsbestätigung (Betreff und Text der E-Mail)',
+				'callback' => array( __CLASS__, 'bestaetigung_baustein' ),
+			),
+			'muster_formular'   => array(
+				'titel'    => 'Muster-Widerrufsformular',
+				'callback' => array( __CLASS__, 'muster_formular' ),
+			),
+			'datenschutz'       => array(
+				'titel'    => 'Absatz für die Datenschutzerklärung',
+				'callback' => array( __CLASS__, 'datenschutz' ),
+			),
 		);
 	}
 
@@ -65,30 +92,46 @@ class FFWB_Texte {
 	 * @return string
 	 */
 	public static function text( $id ) {
-		switch ( $id ) {
-			case 'belehrung_absatz':
-				return self::belehrung_absatz();
-			case 'seite':
-				return self::seite();
-			case 'formular':
-				$f      = self::formular();
-				$zeilen = array();
-				foreach ( $f as $k => $v ) {
-					$zeilen[] = $k . ': ' . $v;
-				}
-				return implode( "\n", $zeilen );
-			case 'zusammenfassung':
-				return self::zusammenfassung();
-			case 'danke':
-				return self::danke( '' );
-			case 'bestaetigung_mail':
-				return self::bestaetigung_betreff() . "\n\n" . self::bestaetigung_text();
-			case 'muster_formular':
-				return self::muster_formular();
-			case 'datenschutz':
-				return self::datenschutz();
+		$b = self::bausteine();
+		if ( ! isset( $b[ $id ] ) || ! is_callable( $b[ $id ]['callback'] ) ) {
+			return '';
 		}
-		return '';
+		return (string) call_user_func( $b[ $id ]['callback'] );
+	}
+
+	/**
+	 * Formulartexte als ein Text, Zeile für Zeile „Schlüssel: Text“.
+	 *
+	 * @return string
+	 */
+	public static function formular_text() {
+		$zeilen = array();
+		foreach ( self::formular() as $k => $v ) {
+			$zeilen[] = $k . ': ' . $v;
+		}
+		return implode( "\n", $zeilen );
+	}
+
+	/**
+	 * Danke-Meldung, wie sie das gewählte Formular zeigt (eigenes Formular oder Fluent Forms).
+	 *
+	 * @return string
+	 */
+	public static function danke_baustein() {
+		if ( 'fluent' === FFWB_Settings::get( 'formular' ) ) {
+			$f = self::fluent();
+			return $f['danke'];
+		}
+		return self::danke( '' );
+	}
+
+	/**
+	 * Eingangsbestätigung mit Betreff und Text, Platzhalter statt Angaben.
+	 *
+	 * @return string
+	 */
+	public static function bestaetigung_baustein() {
+		return 'Betreff: ' . self::bestaetigung_betreff() . "\n\n" . self::bestaetigung_text();
 	}
 
 	/**
