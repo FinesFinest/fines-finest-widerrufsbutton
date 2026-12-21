@@ -1,0 +1,47 @@
+name: Pruefen
+
+# Bei jedem Push und Pull Request: Syntax fuer die unterstuetzten PHP-Versionen und der Plugin Check.
+# Die Logik- und Browsertests brauchen eine WordPress-Testseite und laufen lokal (siehe tests/).
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+
+jobs:
+  syntax:
+    name: php -l mit PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: [ '7.4', '8.0', '8.3' ]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+      - name: Syntax pruefen
+        run: |
+          for f in $(find fines-finest-widerrufsbutton -name '*.php'); do
+            php -l "$f" >/dev/null || exit 1
+          done
+          echo "php -l ohne Fehler"
+
+  plugin-check:
+    name: Plugin Check (ohne GitHub-Updater)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fassung ohne Updater bauen
+        run: |
+          # Der GitHub-Updater ist fuer das Verzeichnis nicht erlaubt und meldet dort Fehler mit Absicht.
+          rm -rf build && mkdir -p build
+          cp -r fines-finest-widerrufsbutton build/
+          rm build/fines-finest-widerrufsbutton/includes/class-ffwb-updater.php
+          sed -i '/^ \* Update URI:/d' build/fines-finest-widerrufsbutton/fines-finest-widerrufsbutton.php
+      - uses: wordpress/plugin-check-action@v1
+        with:
+          build-dir: build/fines-finest-widerrufsbutton
+          ignore-warnings: true

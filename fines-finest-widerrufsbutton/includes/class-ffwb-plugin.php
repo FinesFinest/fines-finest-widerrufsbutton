@@ -46,6 +46,26 @@ class FFWB_Plugin {
 	}
 
 	/**
+	 * Antwortvorlagen für Antworten auf Widerrufe. Platzhalter für Teil B: Ohne Erweiterung leer.
+	 *
+	 * @return array id => array( 'titel' => …, 'text' => … ).
+	 */
+	public static function antwortvorlagen() {
+		$v = apply_filters( 'ffwb_antwortvorlagen', array() );
+		return is_array( $v ) ? $v : array();
+	}
+
+	/**
+	 * Aufbewahrungsfrist der Einträge in Jahren (Filter ffwb_loeschfrist_jahre, Standard 3).
+	 * Noch ohne automatisches Löschen: Das kommt später über die Aktion ffwb_eintraege_aufraeumen.
+	 *
+	 * @return int
+	 */
+	public static function loeschfrist_jahre() {
+		return max( 1, (int) apply_filters( 'ffwb_loeschfrist_jahre', 3 ) );
+	}
+
+	/**
 	 * Bleibt das Plugin still? Ja, solange das WPCode-Snippet in diesem Aufruf läuft.
 	 * Geprüft zum Zeitpunkt jeder Aktion, nie doppelt Mails.
 	 *

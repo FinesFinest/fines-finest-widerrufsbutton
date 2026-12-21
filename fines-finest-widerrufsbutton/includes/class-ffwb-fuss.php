@@ -102,7 +102,7 @@ class FFWB_Fuss {
 		$fertig = true;
 		$titel  = $redaktion ? $z['grund'] : '';
 		if ( $titel && ! defined( 'DONOTCACHEPAGE' ) ) {
-			define( 'DONOTCACHEPAGE', true );
+			define( 'DONOTCACHEPAGE', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- Standard-Konstante der Cache-Plugins.
 		}
 		$text = 'Vertrag widerrufen' . ( $titel ? ' (nur für dich sichtbar: ' . $titel . ')' : '' );
 		echo '<div id="ffwb-fuss" style="text-align:center;padding:10px 16px 14px;font-size:14px;"><a id="ffwb-fuss-link" style="display:inline-block;padding:8px 0;" href="' . esc_url( $z['url'] ) . '">' . esc_html( $text ) . '</a></div>';

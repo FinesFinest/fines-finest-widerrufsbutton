@@ -533,7 +533,7 @@ class FFWB_Fluent {
 				)
 			);
 		}
-		do_action( 'fluentform/form_imported', $id );
+		do_action( 'fluentform/form_imported', $id ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Hook von Fluent Forms, wie beim Import.
 		return $id;
 	}
 }

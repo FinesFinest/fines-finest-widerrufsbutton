@@ -1,0 +1,66 @@
+name: Release-ZIP bauen
+
+# Laeuft bei jedem Tag der Form v1.2.0: prueft, dass der Tag zur Plugin-Version passt, packt den
+# Plugin-Ordner in fines-finest-widerrufsbutton.zip und haengt das ZIP an ein GitHub-Release.
+# Die WordPress-Installationen holen sich genau dieses ZIP (siehe includes/class-ffwb-updater.php).
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tag gegen Plugin-Version pruefen
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          HEADER=$(grep -m1 -E '^ \* Version:' fines-finest-widerrufsbutton/fines-finest-widerrufsbutton.php | awk '{print $3}')
+          KONST=$(grep -m1 -E "define\( 'FFWB_VERSION'" fines-finest-widerrufsbutton/fines-finest-widerrufsbutton.php | sed -E "s/.*'([0-9.]+)'.*/\1/")
+          STABLE=$(grep -m1 -E '^Stable tag:' fines-finest-widerrufsbutton/readme.txt | awk '{print $3}')
+          echo "Tag: $TAG, Plugin-Kopf: $HEADER, Konstante: $KONST, readme: $STABLE"
+          if [ "$TAG" != "$HEADER" ] || [ "$TAG" != "$STABLE" ] || [ "$TAG" != "$KONST" ]; then
+            echo "Versionen passen nicht zusammen. Abbruch."
+            exit 1
+          fi
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '7.4'
+          coverage: none
+
+      - name: Syntax pruefen (PHP 7.4)
+        run: |
+          for f in $(find fines-finest-widerrufsbutton -name '*.php'); do php -l "$f" >/dev/null || exit 1; done
+          echo "php -l ohne Fehler"
+
+      - name: ZIP bauen
+        run: |
+          # Nur der Plugin-Ordner, als Ordner fines-finest-widerrufsbutton im ZIP.
+          mkdir -p build
+          git archive --format=zip --prefix=fines-finest-widerrufsbutton/ -o build/fines-finest-widerrufsbutton.zip "$GITHUB_REF_NAME:fines-finest-widerrufsbutton"
+          unzip -l build/fines-finest-widerrufsbutton.zip | head -40
+
+      - name: Changelog aus readme.txt auslesen
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          awk -v v="$V" '$0 == "= " v " =" { f = 1; next } f && /^= / { exit } f' fines-finest-widerrufsbutton/readme.txt > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "Keine Changelog-Eintraege fuer $V in readme.txt gefunden." > release-notes.md
+          fi
+          cat release-notes.md
+
+      - name: Release anlegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete "$GITHUB_REF_NAME" --yes 2>/dev/null || true
+          gh release create "$GITHUB_REF_NAME" build/fines-finest-widerrufsbutton.zip \
+            --title "Version ${GITHUB_REF_NAME#v}" \
+            --notes-file release-notes.md

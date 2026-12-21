@@ -520,7 +520,7 @@ class FFWB_Texte {
 	public static function datenschutz() {
 		$wir    = self::wir();
 		$fluent = 'fluent' === FFWB_Settings::get( 'formular' );
-		$jahre  = (int) apply_filters( 'ffwb_loeschfrist_jahre', 3 );
+		$jahre  = FFWB_Plugin::loeschfrist_jahre();
 		$jahre  = $jahre > 0 ? $jahre : 3;
 		$uns    = $wir ? 'uns' : 'mich';
 		$speicher = $fluent
