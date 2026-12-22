@@ -40,8 +40,34 @@
 	font-weight: 600;
 	margin: 6px 0 0;
 }
-.ffwb-admin .ffwb-feld-fehler input {
+.ffwb-admin .ffwb-feld-fehler input:not(.code),
+.ffwb-admin .ffwb-feld-fehler textarea {
 	border-color: #b32d2e;
+}
+/* Sprung zum fehlerhaften Feld: Die Leiste oben soll es nicht verdecken. */
+.ffwb-admin .form-table input,
+.ffwb-admin .form-table textarea {
+	scroll-margin-top: 120px;
+}
+.ffwb-admin .ffwb-angebote-links {
+	margin: 16px 0 0;
+}
+.ffwb-admin .ffwb-angebote-links h3 {
+	margin: 0 0 4px;
+}
+.ffwb-admin .ffwb-angebote-links li {
+	margin: 0 0 14px;
+}
+.ffwb-admin .ffwb-angebote-links label {
+	display: block;
+	font-weight: 600;
+}
+.ffwb-admin .ffwb-angebote-links input {
+	margin: 4px 0;
+}
+.ffwb-admin .ffwb-link-selbst ul {
+	list-style: disc;
+	padding-left: 20px;
 }
 .ffwb-admin .ffwb-wahl {
 	display: block;

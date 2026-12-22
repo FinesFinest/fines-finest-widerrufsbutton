@@ -195,10 +195,17 @@ class FFWB_Status {
 			'fehlt' => FFWB_Settings::fehlt(),
 		);
 
+		// Grün erst, wenn die Prüfung der Startseite den Link gefunden hat (weiter unten).
 		$out['fuss'] = array(
-			'ok'   => $fuss && $fuss['live'],
+			'ok'   => $fuss && $fuss['live'] ? null : false,
 			'code' => $fuss ? ( $fuss['live'] ? 'fuss_live' : 'fuss_redaktion' ) : 'fuss_keine_seite',
 		);
+		if ( FFWB_Snippet::aktiv() ) {
+			$out['fuss'] = array(
+				'ok'   => null,
+				'code' => 'fuss_snippet',
+			);
+		}
 
 		// Nur wenn der Link für alle sichtbar sein soll. Sonst fehlt er im HTML zu Recht.
 		if ( $fuss && $fuss['live'] && ! FFWB_Plugin::still() && ( $abruf || is_array( get_transient( FFWB_Fuss::HTML_TRANSIENT ) ) ) ) {
@@ -209,9 +216,21 @@ class FFWB_Status {
 			} elseif ( $h['anzahl'] < 1 ) {
 				$ok   = false;
 				$code = 'fuss_html_fehlt';
-			} elseif ( $h['anzahl'] > 1 ) {
+			} elseif ( ! $h['auto'] && FFWB_Snippet::kuerzlich() ) {
+				// Das Snippet läuft nur auf der Website, das Backend sieht es nicht selbst.
+				$ok          = null;
+				$code        = 'fuss_html_snippet';
+				$out['fuss'] = array(
+					'ok'   => null,
+					'code' => 'fuss_snippet',
+				);
+			} elseif ( $h['fuss'] > 1 ) {
 				$ok   = null;
 				$code = 'fuss_html_mehrere';
+			} elseif ( ! $h['auto'] && ! $h['fuss'] ) {
+				// Nur ein Link im Text oder Menü. Ob er in der Fußzeile steht, ist hier nicht zu erkennen.
+				$ok   = null;
+				$code = 'fuss_html_ausserhalb';
 			} else {
 				$ok   = true;
 				$code = 'fuss_html_ok';
@@ -219,16 +238,27 @@ class FFWB_Status {
 			$out['fuss_html'] = array(
 				'ok'     => $ok,
 				'code'   => $code,
-				'anzahl' => $h['anzahl'],
+				'anzahl' => $h['fuss'],
 				'grund'  => $h['grund'],
 				'zeit'   => $h['zeit'],
 			);
+			if ( 'fuss_live' === $out['fuss']['code'] ) {
+				$out['fuss']['ok'] = $h['auto'] || $h['fuss'] ? true : $ok;
+			}
 			if ( false === $h['ziel'] ) {
 				$out['fuss_ziel'] = array(
 					'ok'   => null,
 					'code' => 'fuss_ziel_fehlt',
 				);
 			}
+		}
+
+		// Nutzt die Website ?vertrag= schon selbst, landet ein Link mit Vorauswahl auf einer anderen Seite.
+		if ( FFWB_Angebote::liste() && self::parameter_vergeben() ) {
+			$out['parameter'] = array(
+				'ok'   => false,
+				'code' => 'parameter',
+			);
 		}
 
 		$last         = get_option( 'ffwb_last' );
@@ -298,6 +328,25 @@ class FFWB_Status {
 		}
 
 		return $out + self::addons( $out, $abruf );
+	}
+
+	/**
+	 * Ist der Parameter für die Vorauswahl bei WordPress schon als Abfrage-Variable angemeldet, zum Beispiel
+	 * durch einen Inhaltstyp „vertrag“?
+	 *
+	 * @return bool
+	 */
+	protected static function parameter_vergeben() {
+		global $wp;
+		$vars = $wp instanceof WP ? $wp->public_query_vars : array();
+		foreach ( get_post_types( array(), 'objects' ) as $typ ) {
+			$vars[] = $typ->query_var;
+		}
+		foreach ( get_taxonomies( array(), 'objects' ) as $tax ) {
+			$vars[] = $tax->query_var;
+		}
+		$vars = apply_filters( 'query_vars', $vars ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Filter von WordPress, hier nur gelesen.
+		return is_array( $vars ) && in_array( FFWB_Angebote::PARAMETER, $vars, true );
 	}
 
 	/**

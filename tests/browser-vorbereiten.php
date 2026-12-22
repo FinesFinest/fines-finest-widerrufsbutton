@@ -3,7 +3,7 @@
  * Testseite für einen Browsertest vorbereiten. Nur auf localhost, ändert Einstellungen und Seiten.
  *
  * Aufruf:  wp eval-file tests/browser-vorbereiten.php <modus> <cookie-datei>
- *   eigen            eigenes Formular, Freitext        (browser-test.mjs)
+ *   eigen            eigenes Formular, Freitext        (browser-test.mjs, browser-backend.mjs)
  *   angebote         eigenes Formular, Auswahl         (browser-angebote.mjs)
  *   fluent           Fluent Forms, Freitext            (browser-fluent.mjs)
  *   fluent-angebote  Fluent Forms, Auswahl             (browser-angebote.mjs)
@@ -49,7 +49,7 @@ $roh = array_merge(
 	)
 );
 if ( 'fuss' === $modus ) {
-	$roh['fuss_ziel'] = '#div_block-328-20';
+	$roh['fuss_ziel'] = '#div_block-12-34';
 }
 if ( 'pruefung' === $modus ) {
 	$roh['testkopie'] = 'testkopie-x5k@kopie-test.example';

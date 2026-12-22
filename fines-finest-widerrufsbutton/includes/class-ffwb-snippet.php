@@ -26,12 +26,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 class FFWB_Snippet {
 
 	/**
-	 * Läuft das Snippet in diesem Aufruf?
+	 * Läuft das Snippet in diesem Aufruf? Es zählt nur die Funktion: Jede Fassung mit FFW_CFG legt auch
+	 * ffw_c() an. Eine übrig gebliebene Konstante allein verschickt keine Mails, das Plugin muss dann arbeiten.
 	 *
 	 * @return bool
 	 */
 	public static function aktiv() {
-		return defined( 'FFW_CFG' ) || function_exists( 'ffw_c' ) || self::aelter();
+		return function_exists( 'ffw_c' ) || self::aelter();
 	}
 
 	/**
@@ -56,6 +57,7 @@ class FFWB_Snippet {
 		$alt   = (int) get_option( 'ffwb_snippet_gesehen', 0 );
 		if ( $jetzt - $alt > 300 ) {
 			update_option( 'ffwb_snippet_gesehen', $jetzt, false );
+			update_option( 'ffwb_snippet_art', self::aelter() ? 'aelter' : 'neu', false );
 		}
 		if ( ! get_option( 'ffwb_snippet_uebernommen' ) ) {
 			self::uebernehmen();
@@ -72,6 +74,25 @@ class FFWB_Snippet {
 	}
 
 	/**
+	 * Wann lief das Snippet zuletzt? Auf fünf Minuten genau.
+	 *
+	 * @return int Zeitstempel, 0 wenn nie.
+	 */
+	public static function gesehen() {
+		return (int) get_option( 'ffwb_snippet_gesehen', 0 );
+	}
+
+	/**
+	 * War es zuletzt die ältere Fassung? Läuft das Snippet nur auf der Website, sieht das Backend es nicht
+	 * selbst. Deshalb steht die Art in einer Option.
+	 *
+	 * @return bool
+	 */
+	public static function ist_aelter() {
+		return self::aelter() || ( ! self::aktiv() && 'aelter' === get_option( 'ffwb_snippet_art' ) );
+	}
+
+	/**
 	 * Einen Wert des Snippets lesen, geprüft wie dort.
 	 *
 	 * @param string $k Schlüssel.
@@ -80,10 +101,6 @@ class FFWB_Snippet {
 	protected static function wert( $k ) {
 		if ( function_exists( 'ffw_c' ) ) {
 			return ffw_c( $k );
-		}
-		if ( defined( 'FFW_CFG' ) && is_array( FFW_CFG ) ) {
-			$c = FFW_CFG;
-			return isset( $c[ $k ] ) ? $c[ $k ] : null;
 		}
 		if ( self::aelter() ) {
 			// Nur diese drei Werte stehen dort lesbar. Name, Anschrift, Farben und Angebote stehen fest im

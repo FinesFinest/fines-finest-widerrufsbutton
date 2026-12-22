@@ -69,7 +69,7 @@ try {
 	ob_start();
 	FFWB_Admin::hinweise();
 	$h = ob_get_clean();
-	FFWB_Test::pruef( false !== strpos( $h, 'ffwb-hinweis-snippet' ) && false !== strpos( $h, 'page=wpcode' ), 'Hinweis zum Ausschalten' );
+	FFWB_Test::pruef( false !== strpos( $h, 'ffwb-hinweis-snippet' ) && 1 === preg_match( '/form number|Formularnummer/', $h ), 'Hinweis zum Ausschalten mit Zusatz zur älteren Fassung' );
 	FFWB_Test::pruef( false !== strpos( $h, 'tab=einstellungen' ), 'Hinweis: erst Einstellungen ergänzen' );
 	update_option( 'gbw_last', array( 'zeit' => '20.12.2026, 10:00:00 Uhr', 'entry' => 5, 'bestaetigung_gesendet' => true ), false );
 	FFWB_Test::gleich( FFWB_Snippet::info()['last']['entry'], 5, 'Status liest den letzten Lauf' );

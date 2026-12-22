@@ -1,9 +1,9 @@
 <?php
 /**
- * Snippet-Erkennung: Läuft das WPCode-Snippet (FFW_CFG oder ffw_c), bleibt das Plugin still.
+ * Snippet-Erkennung: Läuft das WPCode-Snippet (Funktion ffw_c), bleibt das Plugin still.
  *
  * Aufruf in einem eigenen Prozess:  wp eval-file tests/snippet-test.php
- * Simuliert das Snippet mit einer Konstante FFW_CFG, übernimmt die Werte einmal und prüft,
+ * Simuliert das Snippet mit FFW_CFG und ffw_c(), übernimmt die Werte einmal und prüft,
  * dass das Plugin weder Mails schickt noch Fußlink oder Formular ausgibt. Stellt danach alles wieder her.
  *
  * @package FinesFinestWiderrufsbutton
@@ -72,7 +72,44 @@ try {
 			'bremse'        => array( 'ip_stunde' => 7 ),
 		)
 	);
-	ffwb_st_pruef( FFWB_Plugin::still(), 'Mit FFW_CFG still' );
+	// Eine übrig gebliebene Konstante schaltet das Plugin nicht stumm.
+	ffwb_st_pruef( ! FFWB_Plugin::still(), 'FFW_CFG allein: nicht still' );
+	FFWB_Snippet::erkennen();
+	ffwb_st_pruef( ! get_option( 'ffwb_snippet_uebernommen' ) && ! FFWB_Snippet::kuerzlich(), 'FFW_CFG allein: keine Übernahme' );
+
+	// Snippet läuft nur auf der Website: Das Backend weiß nur, wann es zuletzt lief.
+	$ffwb_st_hinweis = function () {
+		$admin = get_users( array( 'role' => 'administrator', 'number' => 1 ) );
+		wp_set_current_user( $admin[0]->ID );
+		require_once ABSPATH . 'wp-admin/includes/class-wp-screen.php';
+		require_once ABSPATH . 'wp-admin/includes/screen.php';
+		set_current_screen( 'plugins' );
+		ob_start();
+		FFWB_Admin::hinweise();
+		$GLOBALS['current_screen'] = null;
+		return ob_get_clean();
+	};
+	$ffwb_st_lauf = time() - 3 * HOUR_IN_SECONDS;
+	update_option( 'ffwb_snippet_gesehen', $ffwb_st_lauf, false );
+	$h = $ffwb_st_hinweis();
+	ffwb_st_pruef( 1 === preg_match( '/last ran on|lief zuletzt am/', $h ) && false !== strpos( $h, wp_date( get_option( 'time_format' ), $ffwb_st_lauf ) ), 'Kürzlich gesehen: Hinweis mit Uhrzeit' );
+	ffwb_st_pruef( ! preg_match( '/is still running|läuft noch der alte/', $h ), 'Kürzlich gesehen: behauptet nicht, dass es noch läuft' );
+	ffwb_st_pruef( ! preg_match( '/form number|Formularnummer/', $h ), 'Kein Zusatz zur älteren Fassung' );
+	update_option( 'ffwb_snippet_art', 'aelter', false );
+	ffwb_st_pruef( 1 === preg_match( '/form number|Formularnummer/', $ffwb_st_hinweis() ), 'Ältere Fassung zuletzt gesehen: Zusatz da' );
+	delete_option( 'ffwb_snippet_art' );
+	delete_option( 'ffwb_snippet_gesehen' );
+	wp_set_current_user( 0 );
+
+	function ffw_c( $k ) {
+		return isset( FFW_CFG[ $k ] ) ? FFW_CFG[ $k ] : null;
+	}
+	ffwb_st_pruef( FFWB_Plugin::still(), 'Mit ffw_c still' );
+	$h = $ffwb_st_hinweis();
+	ffwb_st_pruef( 1 === preg_match( '/is still running|läuft noch der alte/', $h ) && false === strpos( $h, 'page=wpcode' ), 'Läuft: klarer Hinweis, ohne WPCode kein Link dorthin' );
+	ffwb_st_pruef( 'fuss_snippet' === FFWB_Status::pruefungen()['fuss']['code'] && null === FFWB_Status::pruefungen()['fuss']['ok'], 'Status: Link kommt vom alten Widerrufsbutton' );
+	function WPCode() {}
+	wp_set_current_user( 0 );
 
 	FFWB_Snippet::erkennen();
 	FFWB_Settings::reset();

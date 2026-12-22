@@ -82,8 +82,8 @@ class FFWB_Admin {
 			return;
 		}
 		wp_enqueue_style( 'ffwb-admin', FFWB_URL . 'assets/css/ffwb-admin.css', array(), FFWB_VERSION );
-		// Kopierknöpfe für die Rechtstexte im Reiter Einrichtung (gleiches Skript wie im Reiter Rechtstexte).
-		if ( 'einrichtung' === self::aktueller_tab() ) {
+		// Kopierknöpfe für Rechtstexte und Links zu Angeboten (gleiches Skript wie im Reiter Rechtstexte).
+		if ( in_array( self::aktueller_tab(), array( 'einrichtung', 'einstellungen' ), true ) ) {
 			wp_enqueue_script( 'ffwb-pruefung', FFWB_URL . 'assets/js/ffwb-pruefung.js', array(), FFWB_VERSION, true );
 			wp_localize_script(
 				'ffwb-pruefung',
@@ -175,6 +175,7 @@ class FFWB_Admin {
 		$texte = array(
 			'gespeichert'    => array( 'success', __( 'Settings saved.', 'fines-finest-widerrufsbutton' ) ),
 			'fehler'         => array( 'error', __( 'Not saved. Please check the fields marked in red.', 'fines-finest-widerrufsbutton' ) ),
+			'fuss_geprueft'  => array( 'success', __( 'Homepage checked again.', 'fines-finest-widerrufsbutton' ) ),
 			'test_an'        => array( 'success', __( 'Test copy is on for two hours.', 'fines-finest-widerrufsbutton' ) ),
 			'test_aus'       => array( 'success', __( 'Test copy is off.', 'fines-finest-widerrufsbutton' ) ),
 			'test_ungueltig' => array( 'error', __( 'Test copy is off: the email address is not valid.', 'fines-finest-widerrufsbutton' ) ),
@@ -200,6 +201,10 @@ class FFWB_Admin {
 			if ( is_array( $warn ) && isset( $warn['kontrast_text'] ) ) {
 				/* translators: %s: contrast ratio, for example 3.2 */
 				echo '<div class="notice notice-warning ffwb-warnung-kontrast"><p>' . esc_html( sprintf( __( 'Note: the text colour on the background colour is hard to read (contrast %s to 1, at least 4.5 to 1 is needed). Choose a darker text colour or a lighter background.', 'fines-finest-widerrufsbutton' ), number_format_i18n( (float) $warn['kontrast_text'], 1 ) ) ) . '</p></div>';
+			}
+			if ( is_array( $warn ) && ! empty( $warn['angebote_zeichen'] ) && is_array( $warn['angebote_zeichen'] ) ) {
+				/* translators: %s: line numbers, for example 2, 5 */
+				echo '<div class="notice notice-warning ffwb-warnung-zeichen"><p>' . esc_html( sprintf( __( 'Note: the plugin removed characters from the names of your offers, because < > and straight quotation marks are not possible there. Please check line %s.', 'fines-finest-widerrufsbutton' ), implode( ', ', array_map( 'intval', $warn['angebote_zeichen'] ) ) ) ) . '</p></div>';
 			}
 			if ( is_array( $warn ) && isset( $warn['seite_alt'] ) ) {
 				echo '<div class="notice notice-warning ffwb-warnung-seite"><p>' . esc_html__( 'Your page "Vertrag widerrufen" still shows the old details. Open the page and adjust the text, or delete it and click "Create page" again.', 'fines-finest-widerrufsbutton' );
@@ -272,14 +277,26 @@ class FFWB_Admin {
 
 		if ( FFWB_Snippet::kuerzlich() ) {
 			echo '<div class="notice notice-warning ffwb-hinweis-snippet"><p><strong>' . esc_html__( 'Withdrawal button:', 'fines-finest-widerrufsbutton' ) . '</strong> ';
-			echo esc_html__( 'The old WPCode snippet "Widerrufsbutton" is still running. As long as it runs, the plugin stays quiet: no emails, no footer link, no form of its own. The plugin has copied the snippet values once. Switch the snippet off, then the plugin takes over.', 'fines-finest-widerrufsbutton' );
+			if ( FFWB_Snippet::aktiv() ) {
+				echo esc_html__( 'The old withdrawal button is still running on your website. It is a piece of code (snippet) in the plugin WPCode. As long as it is on, this plugin does nothing: it sends no emails and shows neither form nor link. How to switch over: open WPCode, find the entry and set the switch to off.', 'fines-finest-widerrufsbutton' );
+			} else {
+				// Läuft das Snippet nur auf der Website, sieht das Backend es nicht. Deshalb nur sagen, was feststeht.
+				/* translators: %s: date and time */
+				echo esc_html( sprintf( __( 'The old withdrawal button last ran on %s. If you have switched it off since then, everything is done. If it is still on, switch it off in WPCode. This notice disappears 24 hours after the last run.', 'fines-finest-widerrufsbutton' ), wp_date( get_option( 'date_format' ) . ', ' . get_option( 'time_format' ), FFWB_Snippet::gesehen() ) ) );
+			}
+			if ( FFWB_Snippet::ist_aelter() ) {
+				echo ' ' . esc_html__( 'The plugin has copied the form number, page address and mailbox. Enter your offers and colours in the settings yourself before you switch over.', 'fines-finest-widerrufsbutton' );
+			}
 			$fehlt = FFWB_Settings::fehlt();
 			if ( $fehlt ) {
 				/* translators: %s: list of missing settings */
 				echo ' <strong>' . esc_html( sprintf( __( 'Before you do that, complete the settings, otherwise no confirmation goes out. Still missing: %s.', 'fines-finest-widerrufsbutton' ), implode( ', ', self::fehlt_texte( $fehlt ) ) ) ) . '</strong>';
 				echo ' <a href="' . esc_url( self::url( 'einstellungen' ) ) . '">' . esc_html__( 'Complete the settings', 'fines-finest-widerrufsbutton' ) . '</a>';
 			}
-			echo ' <a href="' . esc_url( admin_url( 'admin.php?page=wpcode' ) ) . '">' . esc_html__( 'Open WPCode', 'fines-finest-widerrufsbutton' ) . '</a></p></div>';
+			if ( function_exists( 'WPCode' ) ) {
+				echo ' <a href="' . esc_url( admin_url( 'admin.php?page=wpcode' ) ) . '">' . esc_html__( 'Open WPCode', 'fines-finest-widerrufsbutton' ) . '</a>';
+			}
+			echo '</p></div>';
 		}
 
 		$fehler = get_option( FFWB_Install::FEHLER_OPTION );
@@ -387,7 +404,15 @@ class FFWB_Admin {
 		echo '<li>' . esc_html__( 'If your website uses a cache plugin (for example WP Rocket, LiteSpeed Cache or WP Fastest Cache): the page "Vertrag widerrufen" must not be cached, and its JavaScript must not be delayed. If you are not sure how to set this, ask your online marketer.', 'fines-finest-widerrufsbutton' ) . '</li>';
 		echo '<li>' . esc_html__( 'Add the paragraph below to the withdrawal policy and the privacy policy.', 'fines-finest-widerrufsbutton' ) . '</li>';
 		echo '<li>' . esc_html__( 'Send one test withdrawal with the test copy switched on (Settings tab).', 'fines-finest-widerrufsbutton' ) . '</li>';
+		echo '<li>' . esc_html__( 'Optional: enter your offers in the settings. People then choose their contract from a list, and you get finished links for your booking confirmations.', 'fines-finest-widerrufsbutton' ) . ' <a href="' . esc_url( self::url( 'einstellungen' ) . '#ffwb-angebote' ) . '">' . esc_html__( 'Enter offers', 'fines-finest-widerrufsbutton' ) . '</a></li>';
 		echo '</ol></div>';
+
+		echo '<div class="ffwb-karte ffwb-link-selbst"><h2>' . esc_html__( 'Place the link in the footer yourself', 'fines-finest-widerrufsbutton' ) . '</h2>';
+		echo '<p>' . esc_html__( 'Optional. The plugin puts the link "Vertrag widerrufen" into your footer by itself. If you prefer a different spot in the footer, you have three ways. The automatic link then steps back.', 'fines-finest-widerrufsbutton' ) . '</p><ul>';
+		echo '<li>' . esc_html__( 'Block: open your footer in the editor and add the block "Withdrawal link".', 'fines-finest-widerrufsbutton' ) . '</li>';
+		echo '<li>' . esc_html__( 'Menu: under Appearance, Menus tick "Vertrag widerrufen" in the box "Withdrawal button" and add it to your footer menu.', 'fines-finest-widerrufsbutton' ) . '</li>';
+		echo '<li>' . esc_html__( 'Navigation block: add a custom link with the address #ffwb-widerruf and the text "Vertrag widerrufen".', 'fines-finest-widerrufsbutton' ) . ' ' . esc_html__( 'Leave the address #ffwb-widerruf as it is. The plugin puts in the right one.', 'fines-finest-widerrufsbutton' ) . '</li>';
+		echo '</ul></div>';
 
 		echo '<div class="ffwb-karte"><h2>' . esc_html__( 'Texts for your legal pages', 'fines-finest-widerrufsbutton' ) . '</h2>';
 		echo '<p class="ffwb-formulierungshilfe">' . esc_html__( 'Drafting aid, to be approved by you. This is not legal advice. Have the texts checked before you use them.', 'fines-finest-widerrufsbutton' ) . '</p>';
@@ -625,7 +650,8 @@ class FFWB_Admin {
 						'typ'   => 'zeilen',
 						'label' => __( 'Your offers to choose from', 'fines-finest-widerrufsbutton' ),
 						/* translators: The vertical bar separates short code and name. */
-						'hilfe' => __( 'Optional. One offer per line: short code | name, for example coaching | Coaching package. The form then shows a list to choose from, plus "Anderes" with a free text field. Leave empty and people type the contract themselves. The short code (letters without umlauts, digits, hyphen, underscore) is for links that preselect the offer: add ?vertrag=coaching to the page address.', 'fines-finest-widerrufsbutton' ),
+						'hilfe' => __( 'Optional. Write each offer on its own line, the name is enough: Coaching package. In the form people then choose from this list. Whoever does not find their offer takes "Anderes oder ich weiß es nicht" and describes it. If the field stays empty, everyone types the contract themselves. When you save, the plugin puts a short code in front of each name. It is a short name for the link to the offer. You can change it: coaching | Coaching package. If you have already sent out a link, leave the short code as it is. If you have already had the texts checked, the form texts count as changed afterwards.', 'fines-finest-widerrufsbutton' ),
+						'platzhalter' => __( 'Coaching package', 'fines-finest-widerrufsbutton' ) . "\n" . __( 'Online course spring', 'fines-finest-widerrufsbutton' ),
 					),
 					'vertrag_beispiel' => array(
 						'typ'   => 'text',
@@ -707,7 +733,7 @@ class FFWB_Admin {
 					'fuss_ziel'     => array(
 						'typ'   => 'text',
 						'label' => __( 'Footer target', 'fines-finest-widerrufsbutton' ),
-						'hilfe' => __( 'Leave empty if the footer is a footer element with a legal notice link. With Oxygen enter the ID of the footer area, for example #div_block-328-20. You can also place the link yourself: with the block "Withdrawal link", the shortcode [fines_finest_widerrufslink] or as a menu item under Appearance, Menus. The automatic link then steps back.', 'fines-finest-widerrufsbutton' ),
+						'hilfe' => __( 'Leave empty if the footer is a footer element with a legal notice link. With Oxygen enter the ID of the footer area, for example #div_block-12-34. You can also place the link yourself: with the block "Withdrawal link", the shortcode [fines_finest_widerrufslink] or as a menu item under Appearance, Menus. The automatic link then steps back.', 'fines-finest-widerrufsbutton' ),
 						'experte' => true,
 					),
 					'fuss_stil'     => array(
@@ -770,7 +796,7 @@ class FFWB_Admin {
 					'eintraege_loeschen' => array(
 						'typ'   => 'haken',
 						'label' => __( 'Delete entries when the plugin is deleted', 'fines-finest-widerrufsbutton' ),
-						'hilfe' => __( 'Off by default. The entries are the proof of withdrawals. Settings are always removed when the plugin is deleted.', 'fines-finest-widerrufsbutton' ),
+						'hilfe' => __( 'Off by default. The entries are the proof of withdrawals. With the tick the menu items "Vertrag widerrufen" that you added through the plugin go as well. Settings are always removed when the plugin is deleted.', 'fines-finest-widerrufsbutton' ),
 					),
 				),
 			),
@@ -784,6 +810,10 @@ class FFWB_Admin {
 	 * @return string
 	 */
 	protected static function fehler_text( $code ) {
+		if ( false !== strpos( (string) $code, ',' ) ) {
+			// Mehrere fehlerhafte Zeilen in der Liste der Angebote.
+			return implode( "\n", array_map( array( __CLASS__, 'fehler_text' ), explode( ',', (string) $code ) ) );
+		}
 		$t = array(
 			'email'    => __( 'Please enter a valid email address.', 'fines-finest-widerrufsbutton' ),
 			'link'     => __( 'Please enter a path starting with / or an address starting with https://.', 'fines-finest-widerrufsbutton' ),
@@ -807,10 +837,19 @@ class FFWB_Admin {
 				return sprintf( __( 'Line %d: The short code may only contain letters without umlauts, digits, hyphen and underscore, at most 60 characters. It starts with a letter or digit.', 'fines-finest-widerrufsbutton' ), $zeile );
 			case 'angebote_name':
 				/* translators: %d: line number */
-				return sprintf( __( 'Line %d: The name is missing or longer than 100 characters.', 'fines-finest-widerrufsbutton' ), $zeile );
+				return sprintf( __( 'Line %d: The name of the offer is missing.', 'fines-finest-widerrufsbutton' ), $zeile );
+			case 'angebote_lang':
+				/* translators: %d: line number */
+				return sprintf( __( 'Line %d: The name is too long. At most 100 characters are possible.', 'fines-finest-widerrufsbutton' ), $zeile );
 			case 'angebote_doppelt':
 				/* translators: %d: line number */
-				return sprintf( __( 'Line %d: This short code or name is already in the list.', 'fines-finest-widerrufsbutton' ), $zeile );
+				return sprintf( __( 'Line %d: This offer is already further up in the list.', 'fines-finest-widerrufsbutton' ), $zeile );
+			case 'angebote_kennung_doppelt':
+				/* translators: %d: line number */
+				return sprintf( __( 'Line %d: This short code (the part before the bar) is already used further up. Choose another one.', 'fines-finest-widerrufsbutton' ), $zeile );
+			case 'angebote_anfang':
+				/* translators: %d: line number */
+				return sprintf( __( 'Line %d: The name starts with another offer and a colon. The form could mix up the two. Use a comma instead of the colon, for example.', 'fines-finest-widerrufsbutton' ), $zeile );
 			case 'angebote_viele':
 				/* translators: %d: line number */
 				return sprintf( __( 'Line %d: Too many offers, at most 100 are possible.', 'fines-finest-widerrufsbutton' ), $zeile );
@@ -968,7 +1007,7 @@ class FFWB_Admin {
 				echo '<label><input type="checkbox" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" value="1"' . checked( ! empty( $wert ), true, false ) . ' aria-describedby="' . esc_attr( $besch ) . '"> ' . esc_html__( 'Yes', 'fines-finest-widerrufsbutton' ) . '</label>';
 				break;
 			case 'zeilen':
-				echo '<textarea class="large-text ffwb-zeilen" rows="6" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" aria-describedby="' . esc_attr( $besch ) . '"' . $inv . '>' . esc_textarea( FFWB_Angebote::als_text( $wert ) ) . '</textarea>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- $inv ist ein fester String.
+				echo '<textarea class="large-text ffwb-zeilen" rows="6" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" placeholder="' . esc_attr( isset( $f['platzhalter'] ) ? $f['platzhalter'] : '' ) . '" aria-describedby="' . esc_attr( $besch ) . '"' . $inv . '>' . esc_textarea( FFWB_Angebote::als_text( $wert ) ) . '</textarea>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- $inv ist ein fester String.
 				break;
 			case 'zahl':
 				echo '<input type="number" min="0" step="1" class="small-text" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" value="' . esc_attr( (string) $wert ) . '" aria-describedby="' . esc_attr( $besch ) . '"' . $inv . '>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- $inv ist ein fester String.
@@ -984,9 +1023,41 @@ class FFWB_Admin {
 		}
 		echo '<p class="description" id="' . esc_attr( $id ) . '-hilfe">' . esc_html( $f['hilfe'] ) . '</p>';
 		if ( $fehler ) {
-			echo '<p class="ffwb-fehlertext" id="' . esc_attr( $id ) . '-fehler">' . esc_html( self::fehler_text( $fehler ) ) . '</p>';
+			echo '<p class="ffwb-fehlertext" id="' . esc_attr( $id ) . '-fehler">' . nl2br( esc_html( self::fehler_text( $fehler ) ) ) . '</p>';
+		}
+		if ( 'angebote' === $k ) {
+			self::angebote_links();
 		}
 		echo '</td></tr>';
+	}
+
+	/**
+	 * Fertige Links zu den gespeicherten Angeboten.
+	 */
+	protected static function angebote_links() {
+		$liste = FFWB_Angebote::liste();
+		$live  = '' !== FFWB_Angebote::link();
+		echo '<div class="ffwb-angebote-links"><h3>' . esc_html__( 'Finished links to your offers', 'fines-finest-widerrufsbutton' ) . '</h3>';
+		if ( ! $liste ) {
+			echo '<p>' . esc_html__( 'Save the list, then the finished links appear here.', 'fines-finest-widerrufsbutton' ) . '</p></div>';
+			return;
+		}
+		if ( ! $live ) {
+			echo '<p>' . ( FFWB_Plugin::still() ? esc_html__( 'The links appear here as soon as the old withdrawal button is switched off.', 'fines-finest-widerrufsbutton' ) : esc_html__( 'The links appear here as soon as your page "Vertrag widerrufen" is visible to everyone.', 'fines-finest-widerrufsbutton' ) ) . '</p></div>';
+			return;
+		}
+		echo '<p class="description">' . esc_html__( 'Put such a link into your booking confirmation, for example. The offer is then already selected in the form.', 'fines-finest-widerrufsbutton' ) . '</p><ul>';
+		$i = 0;
+		foreach ( $liste as $kennung => $name ) {
+			++$i;
+			$id = 'ffwb-angebot-link-' . $i;
+			/* translators: %s: name of the offer */
+			$ansage = sprintf( __( 'Copy link to %s', 'fines-finest-widerrufsbutton' ), $name );
+			echo '<li><label for="' . esc_attr( $id ) . '">' . esc_html( $name ) . '</label>';
+			echo '<input type="text" readonly class="large-text code" id="' . esc_attr( $id ) . '" value="' . esc_url( FFWB_Angebote::link( (string) $kennung ) ) . '">';
+			echo '<button type="button" class="button ffwb-kopieren" data-ffwb-ziel="' . esc_attr( $id ) . '" aria-label="' . esc_attr( $ansage ) . '">' . esc_html__( 'Copy link', 'fines-finest-widerrufsbutton' ) . '</button> <span class="ffwb-kopiert" role="status"></span></li>';
+		}
+		echo '</ul></div>';
 	}
 
 	/**
@@ -1019,7 +1090,7 @@ class FFWB_Admin {
 				),
 				600
 			);
-			wp_safe_redirect( self::url( 'einstellungen', array( 'ffwb_meldung' => 'fehler' ) ) );
+			wp_safe_redirect( self::url( 'einstellungen', array( 'ffwb_meldung' => 'fehler' ) ) . '#ffwb-' . str_replace( '_', '-', (string) key( $fehler ) ) );
 			exit;
 		}
 		$text_vorher = FFWB_Texte::seite();
@@ -1387,7 +1458,7 @@ class FFWB_Admin {
 	public static function status_box( $kurz ) {
 		$p = FFWB_Status::pruefungen( ! $kurz );
 		echo '<div class="ffwb-karte ffwb-status"><h2>' . esc_html__( 'Status', 'fines-finest-widerrufsbutton' ) . '</h2><ul class="ffwb-status-liste">';
-		$keys = $kurz ? array( 'seite', 'formular', 'smtp', 'fuss' ) : array( 'einstellungen', 'seite', 'formular', 'smtp', 'fuss', 'fuss_html', 'fuss_ziel', 'last', 'offen', 'test', 'proxy', 'speichern', 'cache', 'bremse_db', 'addon_fehler' );
+		$keys = $kurz ? array( 'seite', 'formular', 'smtp', 'fuss', 'fuss_html' ) : array( 'einstellungen', 'seite', 'formular', 'smtp', 'fuss', 'fuss_html', 'fuss_ziel', 'parameter', 'last', 'offen', 'test', 'proxy', 'speichern', 'cache', 'bremse_db', 'addon_fehler' );
 		if ( ! $kurz ) {
 			// Zeilen aus Add-ons stehen am Ende.
 			$keys = array_merge( $keys, array_diff( array_keys( wp_list_filter( $p, array( 'code' => 'addon' ) ) ), $keys ) );
@@ -1469,7 +1540,11 @@ class FFWB_Admin {
 				/* translators: %s: list */
 				return esc_html( sprintf( __( 'Settings: still missing %s.', 'fines-finest-widerrufsbutton' ), implode( ', ', self::fehlt_texte( $z['fehlt'] ) ) ) );
 			case 'fuss_live':
-				return esc_html__( 'The footer link "Vertrag widerrufen" is visible to everyone.', 'fines-finest-widerrufsbutton' );
+				return esc_html__( 'The link "Vertrag widerrufen" is switched on.', 'fines-finest-widerrufsbutton' );
+			case 'fuss_snippet':
+				return esc_html__( 'The link still comes from the old withdrawal button.', 'fines-finest-widerrufsbutton' );
+			case 'parameter':
+				return esc_html__( 'Your website already uses the word "vertrag" in its own addresses. Links to a preselected offer may therefore open a different page. Click such a link once before you pass it on, and ask your online marketer if it leads to the wrong place.', 'fines-finest-widerrufsbutton' );
 			case 'fuss_redaktion':
 				return esc_html__( 'Visitors do not see the footer link "Vertrag widerrufen" yet. You see it while logged in: scroll to the very bottom of your website. Behind the link it says in brackets what is still missing. Once that is fixed, everyone sees the link.', 'fines-finest-widerrufsbutton' );
 			case 'fuss_keine_seite':
@@ -1477,18 +1552,25 @@ class FFWB_Admin {
 			case 'addon':
 				return wp_kses_post( $z['text'] );
 			case 'addon_fehler':
+				if ( FFWB_Hooks::FORM === $z['ort'] ) {
+					/* translators: 1: name of a hook, 2: date and time */
+					return esc_html( sprintf( __( 'An add-on or snippet delivered something the plugin cannot use at the interface %1$s (%2$s). The values from your settings stay in place. Pass this line on to whoever set up the add-on. The notice disappears after 30 days.', 'fines-finest-widerrufsbutton' ), $z['hook'], FFWB_Eintraege::zeit_lokal( gmdate( 'Y-m-d H:i:s', (int) $z['zeit'] ) ) ) );
+				}
 				/* translators: 1: name of a hook, 2: file and line, 3: date and time */
 				return esc_html( sprintf( __( 'An add-on or snippet caused an error at the interface %1$s (%2$s, %3$s). Withdrawals are still stored. Pass this line on to whoever set up the add-on. The notice disappears after 30 days.', 'fines-finest-widerrufsbutton' ), $z['hook'], $z['ort'], FFWB_Eintraege::zeit_lokal( gmdate( 'Y-m-d H:i:s', (int) $z['zeit'] ) ) ) );
 			case 'fuss_html_ok':
-				return esc_html__( 'The link is on your homepage the way visitors get it.', 'fines-finest-widerrufsbutton' ) . ' ' . self::fuss_neu_link();
+				return esc_html__( 'The link is on your homepage the way visitors get it.', 'fines-finest-widerrufsbutton' ) . ' ' . self::fuss_neu_link( $z );
 			case 'fuss_html_fehlt':
-				return esc_html__( 'The link is missing on your homepage the way visitors get it. The most common reason is an old copy in the cache: clear the cache of your website and check again. If it is still missing, your theme does not call wp_footer. Then place the link yourself with the block "Withdrawal link" or the shortcode [fines_finest_widerrufslink].', 'fines-finest-widerrufsbutton' ) . ' ' . self::fuss_neu_link();
+				return esc_html__( 'The link "Vertrag widerrufen" is missing on your homepage. The plugin opened it the way visitors see it. Usually the website still shows an old, stored copy: clear the cache and check again. If your website is in maintenance mode, check again after the launch. If the link is still missing, place it in the footer yourself: with the block "Withdrawal link", as a menu item or with the shortcode [fines_finest_widerrufslink].', 'fines-finest-widerrufsbutton' ) . ' ' . self::fuss_neu_link( $z );
+			case 'fuss_html_snippet':
+				return esc_html__( 'The link on your homepage does not come from this plugin. It probably still comes from the old withdrawal button. Once that is switched off, check again.', 'fines-finest-widerrufsbutton' ) . ' ' . self::fuss_neu_link( $z );
+			case 'fuss_html_ausserhalb':
+				return esc_html__( 'The link is on your homepage, but the plugin did not find it in the footer. Scroll to the very bottom of your website and have a look. If it is missing there, clear the cache and check again, or place the link in the footer yourself.', 'fines-finest-widerrufsbutton' ) . ' ' . self::fuss_neu_link( $z );
 			case 'fuss_html_mehrere':
 				/* translators: %d: number of links */
-				return esc_html( sprintf( __( 'Your homepage contains %d links "Vertrag widerrufen". A link in the main menu may stay. In the footer there should be only one. Have a look at your footer.', 'fines-finest-widerrufsbutton' ), (int) $z['anzahl'] ) ) . ' ' . self::fuss_neu_link();
+				return esc_html( sprintf( __( 'You have placed the link "Vertrag widerrufen" %d times in the footer. The plugin hides all but one. Remove the others so that it stays tidy.', 'fines-finest-widerrufsbutton' ), (int) $z['anzahl'] ) ) . ' ' . self::fuss_neu_link( $z );
 			case 'fuss_html_unklar':
-				/* translators: %s: short technical reason */
-				return esc_html( sprintf( __( 'The plugin could not open your homepage to look for the link (%s). Open your website in a private window and look for yourself.', 'fines-finest-widerrufsbutton' ), '' !== $z['grund'] ? $z['grund'] : '-' ) ) . ' ' . self::fuss_neu_link();
+				return esc_html__( 'The plugin could not check whether the link is on your homepage.', 'fines-finest-widerrufsbutton' ) . ' ' . esc_html( self::abruf_grund( (string) $z['grund'] ) ) . ' ' . esc_html__( 'Open your website in an incognito tab and look at the very bottom yourself.', 'fines-finest-widerrufsbutton' ) . ' ' . self::fuss_neu_link( $z );
 			case 'fuss_ziel_fehlt':
 				/* translators: %s: footer target from the settings */
 				return esc_html( sprintf( __( 'The footer target %s is not on your homepage. The link then stands next to the legal notice link or below the footer.', 'fines-finest-widerrufsbutton' ), FFWB_Settings::get( 'fuss_ziel' ) ) );
@@ -1533,12 +1615,46 @@ class FFWB_Admin {
 	}
 
 	/**
-	 * Link „Noch einmal prüfen“ für die Prüfung der Startseite.
+	 * Warum sich die Startseite nicht prüfen ließ, in Alltagssprache.
 	 *
+	 * @param string $grund Code aus FFWB_Fuss::auslieferung().
+	 * @return string
+	 */
+	protected static function abruf_grund( $grund ) {
+		switch ( $grund ) {
+			case 'abruf':
+				return __( 'Your website did not answer or took too long.', 'fines-finest-widerrufsbutton' );
+			case 'umleitung':
+				return __( 'Your homepage redirects to a different address.', 'fines-finest-widerrufsbutton' );
+			case 'laeuft':
+				return __( 'Another check is still running. Try again in a minute.', 'fines-finest-widerrufsbutton' );
+			case 'html':
+				return __( 'Your homepage is too large or built in an unusual way.', 'fines-finest-widerrufsbutton' );
+			case 'unvollstaendig':
+				return __( 'Only part of your homepage arrived.', 'fines-finest-widerrufsbutton' );
+			case 'http 401':
+			case 'http 403':
+				return __( 'Your website is protected, for example by a password or a security plugin.', 'fines-finest-widerrufsbutton' );
+			case 'http 503':
+				return __( 'Your website is probably in maintenance mode.', 'fines-finest-widerrufsbutton' );
+		}
+		/* translators: %s: number, for example 500 */
+		return sprintf( __( 'Your website answered with an error (number %s).', 'fines-finest-widerrufsbutton' ), preg_replace( '/\D/', '', $grund ) );
+	}
+
+	/**
+	 * Zeit der letzten Prüfung und Link „Noch einmal prüfen“ für die Startseite.
+	 *
+	 * @param array $z Prüfung.
 	 * @return string HTML.
 	 */
-	protected static function fuss_neu_link() {
-		return '<a href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=ffwb_fuss_pruefen' ), 'ffwb_fuss_pruefen' ) ) . '">' . esc_html__( 'Check again', 'fines-finest-widerrufsbutton' ) . '</a>';
+	protected static function fuss_neu_link( $z ) {
+		$zeit = '';
+		if ( ! empty( $z['zeit'] ) && 'laeuft' !== $z['grund'] ) {
+			/* translators: %s: time, for example 14:05 */
+			$zeit = esc_html( sprintf( __( 'Last checked: %s.', 'fines-finest-widerrufsbutton' ), wp_date( get_option( 'time_format' ), (int) $z['zeit'] ) ) ) . ' ';
+		}
+		return $zeit . '<a href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=ffwb_fuss_pruefen' ), 'ffwb_fuss_pruefen' ) ) . '">' . esc_html__( 'Check again', 'fines-finest-widerrufsbutton' ) . '</a>';
 	}
 
 	/**
@@ -1550,7 +1666,7 @@ class FFWB_Admin {
 			wp_die( esc_html__( 'You are not allowed to do this.', 'fines-finest-widerrufsbutton' ), 403 );
 		}
 		FFWB_Fuss::auslieferung( true );
-		wp_safe_redirect( self::url( 'status' ) );
+		wp_safe_redirect( self::url( 'status', array( 'ffwb_meldung' => 'fuss_geprueft' ) ) );
 		exit;
 	}
 

@@ -168,6 +168,33 @@ try {
 	FFWB_Test::gleich( FFWB_Angebote::liste(), array(), 'C17: bewusst leere Liste bleibt erlaubt' );
 	FFWB_Test::pruef( ! isset( FFWB_Status::pruefungen()['addon_fehler'] ), 'C17: leere Liste ist kein Fehler' );
 	remove_filter( 'ffwb_angebote', '__return_empty_array' );
+
+	// ------------------------------------------------------------------ C14. Links erst, wenn die Seite live ist
+	$links = new ReflectionMethod( 'FFWB_Admin', 'angebote_links' );
+	$links->setAccessible( true );
+	$zeigen = function () use ( $links ) {
+		ob_start();
+		$links->invoke( null );
+		return ob_get_clean();
+	};
+	$sid                 = (int) FFWB_Einrichtung::ausfuehren()['seite']['id'];
+	FFWB_Test::$seiten[] = $sid;
+	wp_update_post( array( 'ID' => $sid, 'post_status' => 'publish' ) );
+	FFWB_Test::pruef( 1 === substr_count( $zeigen(), 'ffwb-kopieren' ), 'C14: live, Link mit Knopf', $zeigen() );
+	wp_update_post( array( 'ID' => $sid, 'post_status' => 'draft' ) );
+	FFWB_Test::pruef( 0 === substr_count( $zeigen(), 'ffwb-kopieren' ) && 1 === preg_match( '/visible to everyone|für alle sichtbar/', $zeigen() ), 'C14: Entwurf, kein Link', $zeigen() );
+	wp_update_post( array( 'ID' => $sid, 'post_status' => 'publish' ) );
+
+	// ------------------------------------------------------------------ D29. „vertrag“ schon vergeben
+	FFWB_Test::pruef( ! isset( FFWB_Status::pruefungen()['parameter'] ), 'D29: frei, keine Warnung' );
+	$f = function ( $v ) { $v[] = 'vertrag'; return $v; };
+	add_filter( 'query_vars', $f );
+	$z = FFWB_Status::pruefungen();
+	FFWB_Test::pruef( isset( $z['parameter'] ) && false === $z['parameter']['ok'] && '' !== FFWB_Admin::status_text( $z['parameter'] ), 'D29: vergeben, Warnung' );
+	remove_filter( 'query_vars', $f );
+	register_post_type( 'vertrag', array( 'public' => true, 'query_var' => true ) );
+	FFWB_Test::pruef( isset( FFWB_Status::pruefungen()['parameter'] ), 'D29: Inhaltstyp „vertrag“, Warnung' );
+	unregister_post_type( 'vertrag' );
 } catch ( \Throwable $t ) {
 	++FFWB_Test::$fehler;
 	echo 'AUSNAHME: ' . $t->getMessage() . ' in ' . $t->getFile() . ':' . $t->getLine() . "\n";

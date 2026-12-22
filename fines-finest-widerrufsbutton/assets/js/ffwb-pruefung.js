@@ -23,6 +23,12 @@
 		}
 	}
 
+	// Nicht gespeichert: zum ersten fehlerhaften Feld springen.
+	var falsch = document.querySelector( '.ffwb-einstellungen [aria-invalid="true"]' );
+	if ( falsch ) {
+		falsch.focus();
+	}
+
 	document.addEventListener( 'click', function ( e ) {
 		var knopf = e.target.closest ? e.target.closest( '.ffwb-kopieren' ) : null;
 		if ( ! knopf ) {

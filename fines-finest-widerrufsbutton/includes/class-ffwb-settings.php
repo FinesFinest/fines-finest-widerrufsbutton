@@ -306,6 +306,8 @@ class FFWB_Settings {
 		$w['angebote'] = $ang['liste'];
 		if ( '' !== $ang['fehler'] ) {
 			$fehler['angebote'] = $ang['fehler'];
+		} elseif ( $ang['zeichen'] ) {
+			$warn['angebote_zeichen'] = $ang['zeichen'];
 		}
 
 		$b    = isset( $roh['bremse'] ) && is_array( $roh['bremse'] ) ? $roh['bremse'] : array();
