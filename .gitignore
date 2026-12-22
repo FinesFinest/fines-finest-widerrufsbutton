@@ -3,3 +3,7 @@ node_modules/
 *.log
 .DS_Store
 Thumbs.db
+
+# Interne Doku, liegt in Drive und im Zweig intern-historie, nie veroeffentlichen
+docs/PLAN.md
+docs/CHANGELOG-intern.md
