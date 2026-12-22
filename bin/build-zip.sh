@@ -72,14 +72,14 @@ if [ "${1:-}" = "--wporg" ]; then
 	git read-tree "HEAD:$SLUG"
 	git rm -rq --cached languages includes/class-ffwb-updater.php
 	KOPF=$(git show "HEAD:$SLUG/$SLUG.php" | sed -E '/^[ *]*(Domain Path|Update URI):/d' | git hash-object -w --stdin)
-	LIES=$(git show "HEAD:$SLUG/readme.txt" | sed '/^Updates come from the public GitHub repository/,+1d' | git hash-object -w --stdin)
+	LIES=$(git show "HEAD:$SLUG/readme.txt" | sed -E '/^Updates come from the public GitHub repository/,+1d; s/, updates via GitHub\././; s/ update packages accepted only from this plugin.s GitHub releases,//' | git hash-object -w --stdin)
 	git update-index --cacheinfo "100644,$KOPF,$SLUG.php" --cacheinfo "100644,$LIES,readme.txt"
 	BAUM=$(git write-tree)
 	rm -f "$GIT_INDEX_FILE"
 	unset GIT_INDEX_FILE
 	packen "$BAUM" "$WZIP"
 	crlf_pruefen "$WZIP"
-	if unzip -Z1 "$WZIP" | grep -qE 'languages/|updater' || unzip -p "$WZIP" "$SLUG/$SLUG.php" | grep -qE 'Update URI|Domain Path' || unzip -p "$WZIP" "$SLUG/readme.txt" | grep -q '^Updates come from'; then
+	if unzip -Z1 "$WZIP" | grep -qE 'languages/|updater' || unzip -p "$WZIP" "$SLUG/$SLUG.php" | grep -qE 'Update URI|Domain Path' || unzip -p "$WZIP" "$SLUG/readme.txt" | grep -qi 'github'; then
 		echo "Abbruch: In der Verzeichnis-Fassung steckt noch etwas, das dort nicht hineingehört." >&2
 		rm -f "$WZIP"
 		exit 1

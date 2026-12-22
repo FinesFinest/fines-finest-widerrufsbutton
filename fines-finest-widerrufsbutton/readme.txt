@@ -17,8 +17,8 @@ German law (§ 356a BGB) requires online shops and service providers to offer a 
 * Built-in two-step form (block and shortcode `[fines_finest_widerrufsbutton]`). Works with and without JavaScript.
 * Optional: use an existing Fluent Forms form instead.
 * Instant confirmation email with date and time (German time), copy to your mailbox.
-* Optional list of your offers: visitors choose the contract from a list or write their own text. A link such as `?vertrag=coaching` selects the offer for them.
-* Link "Vertrag widerrufen" in the footer of every page, visible as soon as everything is set up. You can also place it yourself as a block, with the shortcode `[fines_finest_widerrufslink]` or as a menu item. The automatic link then steps back.
+* Optional list of your offers: visitors choose the contract from a list or write their own text. The settings show a finished link for each offer that selects it in the form.
+* Link "Vertrag widerrufen" in the footer of every page, visible as soon as everything is set up. You can also place it in the footer yourself as a block, with the shortcode `[fines_finest_widerrufslink]` or as a menu item. The automatic link then steps back.
 * Entries list with spam filter and CSV export, export and erase tools for personal data requests.
 * Protection against misuse without captcha: hidden trap field, minimum time and limits per connection, address and in total.
 * Status page: page published, form active, email sending, footer link (also checked on the homepage as visitors get it), last withdrawal, open entries.
@@ -51,7 +51,11 @@ No, not by itself. Today you download the review package and pass it on yourself
 
 = What happens when the plugin is deleted? =
 
-Settings are removed. Entries stay in the database as proof of withdrawals, unless you tick "Delete entries when the plugin is deleted" in the settings.
+Settings are removed. Entries stay in the database as proof of withdrawals, unless you tick "Delete entries when the plugin is deleted" in the settings. With the tick, menu items with the address `#ffwb-widerruf` go as well.
+
+= What happens when I deactivate the plugin? =
+
+Nothing is deleted. The form and the automatic link disappear from the website. If you added the link to a menu yourself, that menu item stays and leads nowhere while the plugin is off. Remove it under Appearance, Menus.
 
 = The footer link does not show up. What can I do? =
 
@@ -60,8 +64,10 @@ Open the Status tab. It says whether the link is on your homepage the way visito
 == Changelog ==
 
 = 1.1.0 =
-* New: list of offers in the settings. The field "Vertrag" becomes a selection with "Anderes" for free text, in the built-in form (also without JavaScript) and in Fluent Forms. Links with `?vertrag=` preselect an offer, unknown values are ignored.
-* New: footer link as a block, shortcode `[fines_finest_widerrufslink]` and menu item. Only one link is visible at a time.
+* New: list of offers in the settings. The field "Vertrag" becomes a selection with "Anderes oder ich weiß es nicht" for free text, in the built-in form (also without JavaScript) and in Fluent Forms. Links with `?vertrag=` preselect an offer, unknown values are ignored. The settings show a finished link for each offer.
+* New: footer link as a block, shortcode `[fines_finest_widerrufslink]` and menu item. With JavaScript exactly one link is visible in the footer, links in the text, header and main menu stay untouched.
+* New: when the connection breaks while sending, the form says that it is unclear whether the withdrawal arrived, and what to do.
+* Changed: names may have up to eight words, a contract or name needs at least one readable character.
 * New: the status page checks whether the link is on the homepage the way visitors get it.
 * New: earlier versions of the WPCode snippet are recognized. The plugin stays quiet until the snippet is off and names the settings that are still missing.
 * New: interfaces for add-ons (`ffwb_geladen`, `ffwb_angebote`, `ffwb_status_pruefungen`, `ffwb_eintrag_detail`, `ffwb_eintrag_geloescht`). Errors in add-ons are caught and shown in the status, withdrawals are still stored and confirmed.
