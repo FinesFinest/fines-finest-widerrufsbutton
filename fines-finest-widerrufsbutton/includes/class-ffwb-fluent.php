@@ -175,7 +175,8 @@ class FFWB_Fluent {
 			. $sel . ' .ff_submit_btn_wrapper{display:flex;flex-wrap:wrap;gap:12px}'
 			. $sel . ' .ffw-weiter{background:var(--ffwb-haupt);color:#fff;border:1px solid var(--ffwb-haupt)}'
 			. $sel . ' .ffw-zurueck{background:transparent;color:var(--ffwb-haupt);border:1px solid var(--ffwb-haupt)}'
-			. $sel . ' button:focus-visible,' . $sel . ' input:focus-visible{outline:3px solid var(--ffwb-haupt);outline-offset:3px}';
+			. $sel . ' .ffw-wahl{width:100%;min-height:44px}'
+			. $sel . ' button:focus-visible,' . $sel . ' input:focus-visible,' . $sel . ' select:focus-visible{outline:3px solid var(--ffwb-haupt);outline-offset:3px}';
 		wp_add_inline_style( 'ffwb-fluent', $css );
 
 		$t   = FFWB_Texte::formular();
@@ -195,6 +196,17 @@ class FFWB_Fluent {
 			'zurueck'  => $t['zurueck'],
 			'keine'    => $t['keine_angabe'],
 		);
+		$angebote = FFWB_Angebote::liste();
+		if ( $angebote ) {
+			// Vertrags-Auswahl: Das Skript baut sie vor das Textfeld „vertrag“. Abgeschickt wird das Textfeld.
+			$cfg['angebote'] = array();
+			foreach ( $angebote as $k => $name ) {
+				$cfg['angebote'][] = array( (string) $k, $name );
+			}
+			foreach ( array( 'o_leer', 'o_anderes', 'h_wahl', 'l_anderes', 'f_wahl', 'f_anderes' ) as $k ) {
+				$cfg[ $k ] = $t[ $k ];
+			}
+		}
 		wp_enqueue_script( 'ffwb-fluent', FFWB_URL . 'assets/js/ffwb-fluent.js', array(), FFWB_VERSION, array( 'in_footer' => true ) );
 		wp_add_inline_script( 'ffwb-fluent', 'window.ffwbFluent=' . wp_json_encode( $cfg, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT ) . ';', 'before' );
 	}

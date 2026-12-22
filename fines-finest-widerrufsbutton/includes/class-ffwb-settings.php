@@ -54,6 +54,7 @@ class FFWB_Settings {
 			'folge'              => 'einer Rückzahlung',
 			'datum_label'        => 'Gebucht am',
 			'vertrag_beispiel'   => '',
+			'angebote'           => array(),
 			'zu_tun'             => '',
 			'farbe_haupt'        => '#103F46',
 			'farbe_flaeche'      => '#F4EDE1',
@@ -299,6 +300,13 @@ class FFWB_Settings {
 			$angebot = $std['angebot'];
 		}
 		$w['angebot'] = array_values( array_unique( $angebot ) );
+
+		// Liste für die Auswahl im Formular: Text aus dem Formularfeld oder gespeicherte Liste.
+		$ang           = FFWB_Angebote::einlesen( isset( $roh['angebote'] ) ? $roh['angebote'] : array() );
+		$w['angebote'] = $ang['liste'];
+		if ( '' !== $ang['fehler'] ) {
+			$fehler['angebote'] = $ang['fehler'];
+		}
 
 		$b    = isset( $roh['bremse'] ) && is_array( $roh['bremse'] ) ? $roh['bremse'] : array();
 		$bstd = self::bremse_defaults();

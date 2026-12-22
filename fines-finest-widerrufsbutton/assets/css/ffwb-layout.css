@@ -43,6 +43,10 @@
 	background: #fff;
 	color: inherit;
 }
+.ffwb-auswahl {
+	max-width: 100%;
+	text-overflow: ellipsis;
+}
 .ffwb-hilfe {
 	margin: 6px 0 0;
 	font-size: 0.9em;

@@ -612,6 +612,12 @@ class FFWB_Admin {
 						'label' => __( 'Label for the date', 'fines-finest-widerrufsbutton' ),
 						'hilfe' => __( 'For example Gebucht am, Bestellt am or Angemeldet am.', 'fines-finest-widerrufsbutton' ),
 					),
+					'angebote'         => array(
+						'typ'   => 'zeilen',
+						'label' => __( 'Your offers to choose from', 'fines-finest-widerrufsbutton' ),
+						/* translators: The vertical bar separates short code and name. */
+						'hilfe' => __( 'Optional. One offer per line: short code | name, for example coaching | Coaching package. The form then shows a list to choose from, plus "Anderes" with a free text field. Leave empty and people type the contract themselves. The short code (letters without umlauts, digits, hyphen, underscore) is for links that preselect the offer: add ?vertrag=coaching to the page address.', 'fines-finest-widerrufsbutton' ),
+					),
 					'vertrag_beispiel' => array(
 						'typ'   => 'text',
 						'label' => __( 'Example in the contract field', 'fines-finest-widerrufsbutton' ),
@@ -780,7 +786,27 @@ class FFWB_Admin {
 			'zahl'     => __( 'Please enter a whole number of 1 or more.', 'fines-finest-widerrufsbutton' ),
 			'wahl'     => __( 'Please choose one of the options.', 'fines-finest-widerrufsbutton' ),
 		);
-		return isset( $t[ $code ] ) ? $t[ $code ] : $code;
+		if ( isset( $t[ $code ] ) ) {
+			return $t[ $code ];
+		}
+		// Fehler in einer Zeile der Angebote: „grund|Zeile“.
+		$teile = explode( '|', (string) $code, 2 );
+		$zeile = isset( $teile[1] ) ? (int) $teile[1] : 0;
+		switch ( $teile[0] ) {
+			case 'angebote_kennung':
+				/* translators: %d: line number */
+				return sprintf( __( 'Line %d: The short code may only contain letters without umlauts, digits, hyphen and underscore, at most 60 characters. It starts with a letter or digit.', 'fines-finest-widerrufsbutton' ), $zeile );
+			case 'angebote_name':
+				/* translators: %d: line number */
+				return sprintf( __( 'Line %d: The name is missing or longer than 100 characters.', 'fines-finest-widerrufsbutton' ), $zeile );
+			case 'angebote_doppelt':
+				/* translators: %d: line number */
+				return sprintf( __( 'Line %d: This short code or name is already in the list.', 'fines-finest-widerrufsbutton' ), $zeile );
+			case 'angebote_viele':
+				/* translators: %d: line number */
+				return sprintf( __( 'Line %d: Too many offers, at most 100 are possible.', 'fines-finest-widerrufsbutton' ), $zeile );
+		}
+		return (string) $code;
 	}
 
 	/**
@@ -931,6 +957,9 @@ class FFWB_Admin {
 				break;
 			case 'haken':
 				echo '<label><input type="checkbox" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" value="1"' . checked( ! empty( $wert ), true, false ) . ' aria-describedby="' . esc_attr( $besch ) . '"> ' . esc_html__( 'Yes', 'fines-finest-widerrufsbutton' ) . '</label>';
+				break;
+			case 'zeilen':
+				echo '<textarea class="large-text ffwb-zeilen" rows="6" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" aria-describedby="' . esc_attr( $besch ) . '"' . $inv . '>' . esc_textarea( FFWB_Angebote::als_text( $wert ) ) . '</textarea>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- $inv ist ein fester String.
 				break;
 			case 'zahl':
 				echo '<input type="number" min="0" step="1" class="small-text" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" value="' . esc_attr( (string) $wert ) . '" aria-describedby="' . esc_attr( $besch ) . '"' . $inv . '>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- $inv ist ein fester String.
@@ -1271,7 +1300,7 @@ class FFWB_Admin {
 			$d = array(
 				'name'    => trim( FFWB_Kern::name( $z['vorname'] ) . ' ' . FFWB_Kern::name( $z['nachname'] ) ),
 				'email'   => FFWB_Kern::email( $z['email'] ),
-				'vertrag' => FFWB_Kern::frei( $z['vertrag'], 100 ),
+				'vertrag' => FFWB_Angebote::bereinigen( $z['vertrag'] ),
 				'datum'   => FFWB_Kern::datum( $z['datum'] ),
 				'zeit'    => FFWB_Eintraege::zeit_lokal( $z['eingang_gmt'] ),
 			);

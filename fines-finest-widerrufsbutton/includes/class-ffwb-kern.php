@@ -596,7 +596,7 @@ class FFWB_Kern {
 			$d    = array(
 				'name'    => trim( self::name( isset( $e['vorname'] ) ? $e['vorname'] : '' ) . ' ' . self::name( isset( $e['nachname'] ) ? $e['nachname'] : '' ) ),
 				'email'   => $mail,
-				'vertrag' => self::frei( isset( $e['vertrag'] ) ? $e['vertrag'] : '', 100 ),
+				'vertrag' => FFWB_Angebote::bereinigen( isset( $e['vertrag'] ) ? $e['vertrag'] : '' ),
 				'datum'   => self::datum( isset( $e['datum'] ) ? $e['datum'] : '' ),
 				'zeit'    => $zeit,
 			);

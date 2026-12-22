@@ -43,6 +43,57 @@
 			return el ? el.value.trim() : '';
 		}
 
+		// Vertrags-Auswahl, wenn in den Einstellungen Angebote stehen. Abgeschickt wird immer der Name.
+		var ANDERES = '_anderes';
+		var wahl = form.querySelector( 'select[name="ffwb_wahl"]' );
+		var anderes = form.querySelector( '.ffwb-anderes' );
+		function vertragFeld() {
+			return wahl && ANDERES !== wahl.value ? wahl : feld( 'vertrag' );
+		}
+		function vertragWert() {
+			if ( ! wahl || ANDERES === wahl.value ) {
+				return wert( 'vertrag' );
+			}
+			var o = wahl.value ? wahl.options[ wahl.selectedIndex ] : null;
+			return o ? o.text : '';
+		}
+		function anderesZeigen() {
+			if ( ! wahl || ! anderes ) {
+				return;
+			}
+			var an = ANDERES === wahl.value;
+			anderes.hidden = ! an;
+			if ( an ) {
+				feld( 'vertrag' ).setAttribute( 'aria-required', 'true' );
+			} else {
+				feld( 'vertrag' ).removeAttribute( 'aria-required' );
+			}
+		}
+		// Link mit ?vertrag=Kennung. Der Server wählt schon vor. Das Skript hilft, wenn die Seite aus dem
+		// Cache kommt. Der Wert aus der Adresse wird nur verglichen, nie ausgegeben.
+		function linkWahl() {
+			var k = '';
+			try {
+				k = ( new URLSearchParams( window.location.search ).get( 'vertrag' ) || '' ).trim().toLowerCase();
+			} catch ( e ) {}
+			if ( wahl.getAttribute( 'data-ffwb-link' ) ) {
+				if ( ! k && wahl.options[ wahl.selectedIndex ] && wahl.options[ wahl.selectedIndex ].defaultSelected ) {
+					wahl.value = '';
+				}
+				return;
+			}
+			if ( ! k || wahl.value || wert( 'vertrag' ) ) {
+				return;
+			}
+			[].some.call( wahl.options, function ( o, i ) {
+				if ( o.value && ANDERES !== o.value && o.value.toLowerCase() === k ) {
+					wahl.selectedIndex = i;
+					return true;
+				}
+				return false;
+			} );
+		}
+
 		function fehlerWeg( el ) {
 			if ( ! el ) {
 				return;
@@ -110,11 +161,14 @@
 
 		function pruefen() {
 			var fehler = {};
-			[ 'vorname', 'nachname', 'email', 'vertrag' ].forEach( function ( n ) {
+			[ 'vorname', 'nachname', 'email' ].forEach( function ( n ) {
 				if ( ! wert( n ) ) {
 					fehler[ n ] = T[ 'f_' + n ];
 				}
 			} );
+			if ( ! vertragWert() ) {
+				fehler.vertrag = ! wahl ? T.f_vertrag : ( ANDERES === wahl.value ? T.f_anderes : T.f_wahl );
+			}
 			var mail = wert( 'email' );
 			if ( mail && ( ! mailMuster.test( mail ) || mail.indexOf( '..' ) > -1 ) ) {
 				fehler.email = T.f_mailform;
@@ -125,9 +179,13 @@
 		function fehlerAnzeigen( fehler ) {
 			var erster = null;
 			[ 'vorname', 'nachname', 'email', 'vertrag', 'datum' ].forEach( function ( n ) {
-				var el = feld( n );
+				var el = 'vertrag' === n ? vertragFeld() : feld( n );
 				if ( ! el ) {
 					return;
+				}
+				if ( 'vertrag' === n && wahl ) {
+					fehlerWeg( wahl );
+					fehlerWeg( feld( n ) );
 				}
 				if ( fehler[ n ] ) {
 					fehlerZeigen( el, fehler[ n ] );
@@ -145,7 +203,7 @@
 			var map = {
 				name: ( wert( 'vorname' ) + ' ' + wert( 'nachname' ) ).trim(),
 				email: wert( 'email' ),
-				vertrag: wert( 'vertrag' ),
+				vertrag: vertragWert(),
 				datum: wert( 'datum' ) || T.keine_angabe
 			};
 			[].forEach.call( s2.querySelectorAll( '[data-ffwb-feld]' ), function ( dd ) {
@@ -199,6 +257,20 @@
 				fehlerWeg( e.target );
 			}
 		} );
+		if ( wahl ) {
+			linkWahl();
+			anderesZeigen();
+			wahl.addEventListener( 'change', function () {
+				fehlerWeg( wahl );
+				fehlerWeg( feld( 'vertrag' ) );
+				anderesZeigen();
+			} );
+			// Der Browser stellt Eingaben nach „Zurück“ oder Neuladen erst spät wieder her.
+			window.addEventListener( 'pageshow', function () {
+				wahl.disabled = false;
+				anderesZeigen();
+			} );
+		}
 		zurueck.addEventListener( 'click', function () {
 			if ( history.state && 2 === history.state.ffwb ) {
 				history.back();
@@ -245,6 +317,10 @@
 			if ( s ) {
 				s.parentNode.removeChild( s );
 			}
+			if ( wahl ) {
+				feld( 'vertrag' ).value = vertragWert();
+				wahl.disabled = true;
+			}
 			versteckt( 'action', 'ffwb_widerruf' );
 			versteckt( 'ffwb_zwei_schritte', '1' );
 			versteckt( 'ffwb_zurueck', cfg.seite || window.location.href.split( '#' )[ 0 ] );
@@ -267,7 +343,7 @@
 			var daten = new URLSearchParams();
 			[].forEach.call( form.querySelectorAll( 'input' ), function ( el ) {
 				if ( el.name && 'ffwb_schritt' !== el.name ) {
-					daten.append( el.name, el.value );
+					daten.append( el.name, 'ffwb_vertrag' === el.name ? vertragWert() : el.value );
 				}
 			} );
 			daten.append( 'ffwb_zwei_schritte', '1' );

@@ -27,7 +27,9 @@ define( 'FFWB_FILE', __FILE__ );
 define( 'FFWB_DIR', plugin_dir_path( __FILE__ ) );
 define( 'FFWB_URL', plugin_dir_url( __FILE__ ) );
 
+require_once FFWB_DIR . 'includes/class-ffwb-hooks.php';
 require_once FFWB_DIR . 'includes/class-ffwb-settings.php';
+require_once FFWB_DIR . 'includes/class-ffwb-angebote.php';
 require_once FFWB_DIR . 'includes/class-ffwb-texte.php';
 require_once FFWB_DIR . 'includes/class-ffwb-kern.php';
 require_once FFWB_DIR . 'includes/class-ffwb-install.php';

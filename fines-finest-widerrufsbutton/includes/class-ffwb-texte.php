@@ -184,7 +184,7 @@ class FFWB_Texte {
 	public static function formular() {
 		$sie = self::sie();
 		$bsp = (string) FFWB_Settings::get( 'vertrag_beispiel' );
-		return array(
+		$t   = array(
 			'schritt1'     => 'Schritt 1 von 2: ' . ( $sie ? 'Ihre' : 'Deine' ) . ' Angaben',
 			'hinweis'      => $sie ? 'Pflicht sind nur Ihr Name, Ihre E-Mail-Adresse und welchen Vertrag Sie widerrufen. Einen Grund müssen Sie nicht nennen.' : 'Pflicht sind nur dein Name, deine E-Mail-Adresse und welchen Vertrag du widerrufst. Einen Grund musst du nicht nennen.',
 			'l_vorname'    => 'Vorname',
@@ -223,6 +223,30 @@ class FFWB_Texte {
 			'f_flut'       => self::t( 'f_flut' ),
 			'f_mail_idn'   => self::t( 'f_mail_idn' ),
 			'senden'       => 'Wird gesendet …',
+		);
+		// Texte der Auswahl nur, wenn Angebote eingetragen sind. Sonst bleibt die Prüfsumme der Formulartexte gleich.
+		return FFWB_Angebote::liste() ? array_merge( $t, self::auswahl() ) : $t;
+	}
+
+	/**
+	 * Texte der Vertrags-Auswahl.
+	 *
+	 * @return array
+	 */
+	protected static function auswahl() {
+		$sie = self::sie();
+		return array(
+			'o_leer'    => 'Bitte auswählen',
+			'o_anderes' => 'Anderes',
+			'h_wahl'    => $sie
+				? 'Der Name steht in der Bestätigung, die Sie bei der Buchung oder Bestellung bekommen haben. Fehlt er in der Liste, kennen Sie ihn nicht oder widerrufen Sie nur einen Teil? Dann wählen Sie „Anderes“.'
+				: 'Der Name steht in der Bestätigung, die du bei der Buchung oder Bestellung bekommen hast. Fehlt er in der Liste, kennst du ihn nicht oder widerrufst du nur einen Teil? Dann wähl „Anderes“.',
+			'l_anderes' => $sie ? 'Vertrag in Ihren Worten' : 'Vertrag in deinen Worten',
+			'h_anderes' => $sie
+				? 'Füllen Sie das Feld aus, wenn Sie „Anderes“ gewählt haben. Es reicht der Name, eine Nummer oder eine kurze Beschreibung.'
+				: 'Füll das Feld aus, wenn du „Anderes“ gewählt hast. Es reicht der Name, eine Nummer oder eine kurze Beschreibung.',
+			'f_wahl'    => $sie ? 'Bitte wählen Sie aus, welchen Vertrag Sie widerrufen.' : 'Bitte wähl aus, welchen Vertrag du widerrufst.',
+			'f_anderes' => $sie ? 'Bitte schreiben Sie, welchen Vertrag Sie widerrufen.' : 'Bitte schreib, welchen Vertrag du widerrufst.',
 		);
 	}
 

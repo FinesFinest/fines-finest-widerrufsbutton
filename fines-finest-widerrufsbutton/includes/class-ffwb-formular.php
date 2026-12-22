@@ -221,7 +221,21 @@ class FFWB_Formular {
 			$w[ $k ] = mb_substr( trim( sanitize_text_field( $v ) ), 0, $max );
 		}
 		$w['email'] = self::email_ascii( $w['email'] );
+		// Auswahl aus der Liste und Freitext zusammenführen. Fehlt die Auswahl (Seite aus dem Cache,
+		// Schritt 2, Liste leer), zählt der Freitext wie bisher.
+		$w['vertrag'] = trim( mb_substr( FFWB_Angebote::zusammen( self::wahl( $q ), $w['vertrag'] ), 0, 255 ) );
 		return $w;
+	}
+
+	/**
+	 * Gewählter Wert der Vertrags-Auswahl aus einer Anfrage.
+	 *
+	 * @param array $q Rohdaten.
+	 * @return string Kennung aus der Liste, „_anderes“ oder leer (nichts oder Unbekanntes gewählt).
+	 */
+	public static function wahl( $q ) {
+		$v = isset( $q['ffwb_wahl'] ) && is_scalar( $q['ffwb_wahl'] ) ? (string) $q['ffwb_wahl'] : '';
+		return FFWB_Angebote::ANDERES === $v ? $v : FFWB_Angebote::finden( $v );
 	}
 
 	/**
@@ -243,16 +257,20 @@ class FFWB_Formular {
 	/**
 	 * Pflichtfelder und E-Mail prüfen.
 	 *
-	 * @param array $w Werte.
+	 * @param array  $w    Werte.
+	 * @param string $wahl Wert der Vertrags-Auswahl, für die passende Meldung.
 	 * @return array Feld => Meldung.
 	 */
-	public static function pruefen( $w ) {
+	public static function pruefen( $w, $wahl = '' ) {
 		$t = FFWB_Texte::formular();
 		$f = array();
 		foreach ( array( 'vorname', 'nachname', 'email', 'vertrag' ) as $k ) {
 			if ( '' === $w[ $k ] ) {
 				$f[ $k ] = $t[ 'f_' . $k ];
 			}
+		}
+		if ( isset( $f['vertrag'], $t['f_wahl'] ) ) {
+			$f['vertrag'] = FFWB_Angebote::ANDERES === $wahl ? $t['f_anderes'] : $t['f_wahl'];
 		}
 		if ( ! isset( $f['email'] ) ) {
 			$at = strrpos( $w['email'], '@' );
@@ -355,7 +373,7 @@ class FFWB_Formular {
 			return $nein;
 		}
 		$w      = self::werte( $q );
-		$fehler = self::pruefen( $w );
+		$fehler = self::pruefen( $w, self::wahl( $q ) );
 		if ( $fehler ) {
 			$nein['fehler'] = $fehler;
 			return $nein;
@@ -668,7 +686,7 @@ class FFWB_Formular {
 		$w      = self::werte( $q );
 		$fehler = array();
 		if ( '1' === $schritt ) {
-			$fehler = self::pruefen( $w );
+			$fehler = self::pruefen( $w, self::wahl( $q ) );
 			if ( ! $fehler ) {
 				return $ersatz . self::huelle( self::schritt2_html( $p, $w, $q ) );
 			}
@@ -711,6 +729,10 @@ class FFWB_Formular {
 				'keine_angabe' => $t['keine_angabe'],
 			),
 		);
+		if ( isset( $t['f_wahl'] ) ) {
+			$cfg['texte']['f_wahl']    = $t['f_wahl'];
+			$cfg['texte']['f_anderes'] = $t['f_anderes'];
+		}
 		return '<div class="' . esc_attr( $klasse ) . '" id="ffwb-formular"' . ( $stil ? ' style="' . esc_attr( $stil ) . '"' : '' ) . ' data-ffwb="' . esc_attr( wp_json_encode( $cfg ) ) . '">' . $inhalt . '</div>';
 	}
 
@@ -787,6 +809,65 @@ class FFWB_Formular {
 			. '<label class="ffwb-label" for="' . esc_attr( $id ) . '">' . esc_html( $o['label'] ) . '</label>'
 			. '<input class="ffwb-eingabe"' . $attr . '>'
 			. $hilfe . $fehler . '</div>';
+	}
+
+	/**
+	 * Vertrags-Auswahl mit „Anderes“ und Freitextfeld. Ohne JavaScript sind beide Felder sichtbar,
+	 * mit Skript erscheint der Freitext erst bei „Anderes“.
+	 *
+	 * @param string $p      Präfix.
+	 * @param array  $w      Werte.
+	 * @param string $fehler Fehlermeldung oder leer.
+	 * @param array  $q      Rohdaten.
+	 * @return string
+	 */
+	protected static function vertrag_auswahl( $p, $w, $fehler, $q ) {
+		$t    = FFWB_Texte::formular();
+		$link = '';
+		if ( isset( $q['ffwb_wahl'] ) ) {
+			// Schritt 1 mit Fehlern zurück: genau das zeigen, was die Person eingegeben hat.
+			$wahl = self::wahl( $q );
+			$text = isset( $q['ffwb_vertrag'] ) && is_scalar( $q['ffwb_vertrag'] ) ? trim( sanitize_text_field( (string) $q['ffwb_vertrag'] ) ) : '';
+		} else {
+			list( $wahl, $text ) = FFWB_Angebote::zerlegen( $w['vertrag'] );
+			if ( '' === $wahl ) {
+				$link = FFWB_Angebote::vorauswahl();
+				$wahl = $link;
+			}
+		}
+		if ( '' !== $link && ! defined( 'DONOTCACHEPAGE' ) ) {
+			// Die Vorauswahl gilt nur für diesen Link, nicht für andere Besucher*innen.
+			define( 'DONOTCACHEPAGE', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- Standard-Konstante der Cache-Plugins.
+		}
+		$am_text = '' !== $fehler && FFWB_Angebote::ANDERES === $wahl;
+		$id      = $p . '-wahl';
+		$besch   = $id . '-hilfe' . ( '' !== $fehler && ! $am_text ? ' ' . $id . '-fehler' : '' );
+		$out     = '<div class="ffwb-feld' . ( '' !== $fehler && ! $am_text ? ' ffwb-feld--fehler' : '' ) . '">'
+			. '<label class="ffwb-label" for="' . esc_attr( $id ) . '">' . esc_html( $t['l_vertrag'] ) . '</label>'
+			. '<select class="ffwb-eingabe ffwb-auswahl" id="' . esc_attr( $id ) . '" name="ffwb_wahl" aria-required="true" aria-describedby="' . esc_attr( $besch ) . '"'
+			. ( '' !== $fehler && ! $am_text ? ' aria-invalid="true"' : '' )
+			. ( '' !== $link ? ' data-ffwb-link="1"' : '' ) . '>';
+		$punkte  = array( '' => $t['o_leer'] ) + FFWB_Angebote::liste() + array( FFWB_Angebote::ANDERES => $t['o_anderes'] );
+		foreach ( $punkte as $k => $name ) {
+			$out .= '<option value="' . esc_attr( (string) $k ) . '"' . selected( (string) $k, $wahl, false ) . '>' . esc_html( $name ) . '</option>';
+		}
+		$out .= '</select><p class="ffwb-hilfe" id="' . esc_attr( $id ) . '-hilfe">' . esc_html( $t['h_wahl'] ) . '</p>'
+			. ( '' !== $fehler && ! $am_text ? '<p class="ffwb-feldfehler" id="' . esc_attr( $id ) . '-fehler">' . esc_html( $fehler ) . '</p>' : '' )
+			. '</div>';
+		$out .= '<div class="ffwb-anderes">' . self::feld(
+			$p,
+			'vertrag',
+			array(
+				'label'       => $t['l_anderes'],
+				'typ'         => 'text',
+				'wert'        => $text,
+				'hilfe'       => $t['h_anderes'],
+				'fehler'      => $am_text ? $fehler : '',
+				'platzhalter' => $t['p_vertrag'],
+				'max'         => 100,
+			)
+		) . '</div>';
+		return $out;
 	}
 
 	/**
@@ -904,20 +985,24 @@ class FFWB_Formular {
 				'max'     => 120,
 			)
 		);
-		$out .= self::feld(
-			$p,
-			'vertrag',
-			array(
-				'label'       => $t['l_vertrag'],
-				'typ'         => 'text',
-				'wert'        => $w['vertrag'],
-				'hilfe'       => $t['h_vertrag'],
-				'fehler'      => isset( $fehler['vertrag'] ) ? $fehler['vertrag'] : '',
-				'pflicht'     => true,
-				'platzhalter' => $t['p_vertrag'],
-				'max'         => 100,
-			)
-		);
+		if ( FFWB_Angebote::liste() ) {
+			$out .= self::vertrag_auswahl( $p, $w, isset( $fehler['vertrag'] ) ? $fehler['vertrag'] : '', $q );
+		} else {
+			$out .= self::feld(
+				$p,
+				'vertrag',
+				array(
+					'label'       => $t['l_vertrag'],
+					'typ'         => 'text',
+					'wert'        => $w['vertrag'],
+					'hilfe'       => $t['h_vertrag'],
+					'fehler'      => isset( $fehler['vertrag'] ) ? $fehler['vertrag'] : '',
+					'pflicht'     => true,
+					'platzhalter' => $t['p_vertrag'],
+					'max'         => 100,
+				)
+			);
+		}
 		$out .= self::feld(
 			$p,
 			'datum',
