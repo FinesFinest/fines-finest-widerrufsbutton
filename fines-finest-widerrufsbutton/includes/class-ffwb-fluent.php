@@ -170,7 +170,7 @@ class FFWB_Fluent {
 		$sel = 'form[data-form_id="' . $fid . '"]';
 		wp_enqueue_style( 'ffwb-fluent', FFWB_URL . 'assets/css/ffwb-fluent.css', array(), FFWB_VERSION );
 		$css = ':root{--ffwb-haupt:' . $c['farbe_haupt'] . ';--ffwb-flaeche:' . $c['farbe_flaeche'] . ';}'
-			. $sel . ':not([data-ffw]) .ffw-pruefen{display:none}'
+			. $sel . ':not([data-ffw]) .ffw-pruefen,' . $sel . ':not([data-ffw]) .gbw-pruefen{display:none}'
 			. $sel . ' .ff-btn{min-height:44px}'
 			. $sel . ' .ff_submit_btn_wrapper{display:flex;flex-wrap:wrap;gap:12px}'
 			. $sel . ' .ffw-weiter{background:var(--ffwb-haupt);color:#fff;border:1px solid var(--ffwb-haupt)}'

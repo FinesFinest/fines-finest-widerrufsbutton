@@ -1,6 +1,7 @@
 /**
  * Fines Finest Widerrufsbutton: zwei Schritte für das Fluent-Forms-Formular.
  * Portiert aus dem WPCode-Snippet, Konfiguration kommt aus window.ffwbFluent.
+ * Formulare aus der älteren Fassung des Snippets (Klassen und Attribute gbw-*) laufen unverändert weiter.
  */
 ( function () {
 	'use strict';
@@ -10,10 +11,11 @@
 			return;
 		}
 		var f = document.querySelector( 'form[data-form_id="' + T.formId + '"]' );
-		if ( ! f || f.getAttribute( 'data-ffw' ) ) {
+		// data-gbw am Formular: Das Skript der älteren Fassung läuft schon (Seite aus dem Cache).
+		if ( ! f || f.getAttribute( 'data-ffw' ) || f.getAttribute( 'data-gbw' ) ) {
 			return;
 		}
-		var sumBox = f.querySelector( '.ffw-pruefen' );
+		var sumBox = f.querySelector( '.ffw-pruefen, .gbw-pruefen' );
 		var sum = sumBox ? sumBox.closest( '.ff-el-group' ) : null;
 		var sub = f.querySelector( '.ff_submit_btn_wrapper' );
 		if ( ! sum || ! sub ) {
@@ -129,8 +131,8 @@
 				vertrag: v( 'vertrag' ),
 				buchungsdatum: v( 'buchungsdatum' ) || T.keine
 			};
-			sum.querySelectorAll( '[data-ffw]' ).forEach( function ( dd ) {
-				dd.textContent = map[ dd.getAttribute( 'data-ffw' ) ] || T.keine;
+			sum.querySelectorAll( '[data-ffw], [data-gbw]' ).forEach( function ( dd ) {
+				dd.textContent = map[ dd.getAttribute( 'data-ffw' ) || dd.getAttribute( 'data-gbw' ) ] || T.keine;
 			} );
 		}
 		var nav1 = document.createElement( 'div' );
@@ -324,7 +326,7 @@
 			} );
 			window.jQuery( f ).on( 'fluentform_submission_success', function () {
 				setTimeout( function () {
-					var d = document.querySelector( '.ffw-danke' );
+					var d = document.querySelector( '.ffw-danke, .gbw-danke' );
 					if ( d ) {
 						d.setAttribute( 'tabindex', '-1' );
 						d.focus();

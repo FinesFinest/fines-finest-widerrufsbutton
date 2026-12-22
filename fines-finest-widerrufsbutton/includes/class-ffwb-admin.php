@@ -270,6 +270,12 @@ class FFWB_Admin {
 		if ( FFWB_Snippet::kuerzlich() ) {
 			echo '<div class="notice notice-warning ffwb-hinweis-snippet"><p><strong>' . esc_html__( 'Withdrawal button:', 'fines-finest-widerrufsbutton' ) . '</strong> ';
 			echo esc_html__( 'The old WPCode snippet "Widerrufsbutton" is still running. As long as it runs, the plugin stays quiet: no emails, no footer link, no form of its own. The plugin has copied the snippet values once. Switch the snippet off, then the plugin takes over.', 'fines-finest-widerrufsbutton' );
+			$fehlt = FFWB_Settings::fehlt();
+			if ( $fehlt ) {
+				/* translators: %s: list of missing settings */
+				echo ' <strong>' . esc_html( sprintf( __( 'Before you do that, complete the settings, otherwise no confirmation goes out. Still missing: %s.', 'fines-finest-widerrufsbutton' ), implode( ', ', self::fehlt_texte( $fehlt ) ) ) ) . '</strong>';
+				echo ' <a href="' . esc_url( self::url( 'einstellungen' ) ) . '">' . esc_html__( 'Complete the settings', 'fines-finest-widerrufsbutton' ) . '</a>';
+			}
 			echo ' <a href="' . esc_url( admin_url( 'admin.php?page=wpcode' ) ) . '">' . esc_html__( 'Open WPCode', 'fines-finest-widerrufsbutton' ) . '</a></p></div>';
 		}
 

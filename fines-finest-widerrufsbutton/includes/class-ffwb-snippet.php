@@ -2,7 +2,10 @@
 /**
  * Übernahme aus dem WPCode-Snippet (ffw-widerrufsbutton.php).
  *
- * Läuft das Snippet (Konstante FFW_CFG oder Funktion ffw_c), bleibt das Plugin still: keine eigenen
+ * Es gibt zwei Fassungen des Snippets: die allgemeine (Konstante FFW_CFG, Funktion ffw_c) und eine
+ * ältere (Funktion gbw_clean, Werte in GBW_FORM_ID, GBW_SLUG und GBW_INFO).
+ *
+ * Läuft eine davon, bleibt das Plugin still: keine eigenen
  * Mails, kein Fußzeilen-Link, keine Formularausgabe. Geprüft wird zum Zeitpunkt jeder Aktion, nicht
  * einmal beim Laden. So ist es egal, wann WPCode das Snippet ausführt. Läuft es in diesem Aufruf,
  * hat es seine Hooks registriert. Dann tritt das Plugin zurück. Nie doppelt Mails.
@@ -28,7 +31,18 @@ class FFWB_Snippet {
 	 * @return bool
 	 */
 	public static function aktiv() {
-		return defined( 'FFW_CFG' ) || function_exists( 'ffw_c' );
+		return defined( 'FFW_CFG' ) || function_exists( 'ffw_c' ) || self::aelter();
+	}
+
+	/**
+	 * Läuft die ältere Fassung? Es zählt die Funktion: Mit ihr registriert die Fassung ihre Hooks.
+	 * Die Konstanten allein reichen nicht. Stehen sie noch in der wp-config.php, obwohl das Snippet
+	 * aus ist, muss das Plugin arbeiten, sonst nimmt niemand Widerrufe an.
+	 *
+	 * @return bool
+	 */
+	protected static function aelter() {
+		return function_exists( 'gbw_clean' );
 	}
 
 	/**
@@ -70,6 +84,18 @@ class FFWB_Snippet {
 		if ( defined( 'FFW_CFG' ) && is_array( FFW_CFG ) ) {
 			$c = FFW_CFG;
 			return isset( $c[ $k ] ) ? $c[ $k ] : null;
+		}
+		if ( self::aelter() ) {
+			// Nur diese drei Werte stehen dort lesbar. Name, Anschrift, Farben und Angebote stehen fest im
+			// Mailtext und im Skript, die trägst du in den Einstellungen selbst ein.
+			$namen = array(
+				'formular_id' => 'GBW_FORM_ID',
+				'seite_slug'  => 'GBW_SLUG',
+				'postfach'    => 'GBW_INFO',
+			);
+			if ( isset( $namen[ $k ] ) && defined( $namen[ $k ] ) && is_scalar( constant( $namen[ $k ] ) ) ) {
+				return constant( $namen[ $k ] );
+			}
 		}
 		return null;
 	}
@@ -138,12 +164,13 @@ class FFWB_Snippet {
 	}
 
 	/**
-	 * Stand des Snippets nur lesend (ffw_last, ffw_offen), für die Statusseite.
+	 * Stand des Snippets nur lesend (ffw_last, ffw_offen, bei der älteren Fassung gbw_last), für die Statusseite.
 	 *
 	 * @return array last, offen.
 	 */
 	public static function info() {
 		$last  = get_option( 'ffw_last' );
+		$last  = is_array( $last ) ? $last : get_option( 'gbw_last' );
 		$offen = get_option( 'ffw_offen' );
 		return array(
 			'last'  => is_array( $last ) ? $last : null,
