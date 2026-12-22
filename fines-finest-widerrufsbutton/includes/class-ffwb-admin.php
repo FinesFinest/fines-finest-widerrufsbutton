@@ -27,6 +27,7 @@ class FFWB_Admin {
 		add_action( 'admin_post_ffwb_speichern', array( __CLASS__, 'speichern' ) );
 		add_action( 'admin_post_ffwb_einrichten', array( __CLASS__, 'einrichten' ) );
 		add_action( 'admin_post_ffwb_test', array( __CLASS__, 'test' ) );
+		add_action( 'admin_post_ffwb_fuss_pruefen', array( __CLASS__, 'fuss_pruefen' ) );
 		add_action( 'admin_post_ffwb_export', array( __CLASS__, 'export' ) );
 		add_action( 'admin_post_ffwb_loeschen', array( __CLASS__, 'loeschen' ) );
 		add_action( 'admin_notices', array( __CLASS__, 'hinweise' ) );
@@ -704,7 +705,7 @@ class FFWB_Admin {
 					'fuss_ziel'     => array(
 						'typ'   => 'text',
 						'label' => __( 'Footer target', 'fines-finest-widerrufsbutton' ),
-						'hilfe' => __( 'Leave empty if the footer is a footer element with a legal notice link. With Oxygen enter the ID of the footer area, for example #div_block-328-20.', 'fines-finest-widerrufsbutton' ),
+						'hilfe' => __( 'Leave empty if the footer is a footer element with a legal notice link. With Oxygen enter the ID of the footer area, for example #div_block-328-20. You can also place the link yourself: with the block "Withdrawal link", the shortcode [fines_finest_widerrufslink] or as a menu item under Appearance, Menus. The automatic link then steps back.', 'fines-finest-widerrufsbutton' ),
 						'experte' => true,
 					),
 					'fuss_stil'     => array(
@@ -1021,6 +1022,7 @@ class FFWB_Admin {
 		}
 		$text_vorher = FFWB_Texte::seite();
 		FFWB_Settings::speichern( $erg['werte'] );
+		delete_transient( FFWB_Fuss::HTML_TRANSIENT );
 		$warn = (array) $erg['warnungen'];
 		// Der Seitentext steht fest in der Seite. Ändern ihn die neuen Angaben, bleibt die Seite beim alten Stand.
 		$seite = FFWB_Fuss::seite();
@@ -1368,9 +1370,9 @@ class FFWB_Admin {
 	 * @param bool $kurz Kurzfassung (Einrichtung).
 	 */
 	public static function status_box( $kurz ) {
-		$p = FFWB_Status::pruefungen();
+		$p = FFWB_Status::pruefungen( ! $kurz );
 		echo '<div class="ffwb-karte ffwb-status"><h2>' . esc_html__( 'Status', 'fines-finest-widerrufsbutton' ) . '</h2><ul class="ffwb-status-liste">';
-		$keys = $kurz ? array( 'seite', 'formular', 'smtp', 'fuss' ) : array( 'einstellungen', 'seite', 'formular', 'smtp', 'fuss', 'last', 'offen', 'test', 'proxy', 'speichern', 'cache', 'bremse_db' );
+		$keys = $kurz ? array( 'seite', 'formular', 'smtp', 'fuss' ) : array( 'einstellungen', 'seite', 'formular', 'smtp', 'fuss', 'fuss_html', 'fuss_ziel', 'last', 'offen', 'test', 'proxy', 'speichern', 'cache', 'bremse_db' );
 		foreach ( $keys as $k ) {
 			if ( ! isset( $p[ $k ] ) ) {
 				continue;
@@ -1453,6 +1455,19 @@ class FFWB_Admin {
 				return esc_html__( 'Visitors do not see the footer link "Vertrag widerrufen" yet. You see it while logged in: scroll to the very bottom of your website. Behind the link it says in brackets what is still missing. Once that is fixed, everyone sees the link.', 'fines-finest-widerrufsbutton' );
 			case 'fuss_keine_seite':
 				return esc_html__( 'No footer link yet: the page is missing.', 'fines-finest-widerrufsbutton' );
+			case 'fuss_html_ok':
+				return esc_html__( 'The link is on your homepage the way visitors get it.', 'fines-finest-widerrufsbutton' ) . ' ' . self::fuss_neu_link();
+			case 'fuss_html_fehlt':
+				return esc_html__( 'The link is missing on your homepage the way visitors get it. The most common reason is an old copy in the cache: clear the cache of your website and check again. If it is still missing, your theme does not call wp_footer. Then place the link yourself with the block "Withdrawal link" or the shortcode [fines_finest_widerrufslink].', 'fines-finest-widerrufsbutton' ) . ' ' . self::fuss_neu_link();
+			case 'fuss_html_mehrere':
+				/* translators: %d: number of links */
+				return esc_html( sprintf( __( 'Your homepage contains %d links "Vertrag widerrufen". A link in the main menu may stay. In the footer there should be only one. Have a look at your footer.', 'fines-finest-widerrufsbutton' ), (int) $z['anzahl'] ) ) . ' ' . self::fuss_neu_link();
+			case 'fuss_html_unklar':
+				/* translators: %s: short technical reason */
+				return esc_html( sprintf( __( 'The plugin could not open your homepage to look for the link (%s). Open your website in a private window and look for yourself.', 'fines-finest-widerrufsbutton' ), '' !== $z['grund'] ? $z['grund'] : '-' ) ) . ' ' . self::fuss_neu_link();
+			case 'fuss_ziel_fehlt':
+				/* translators: %s: footer target from the settings */
+				return esc_html( sprintf( __( 'The footer target %s is not on your homepage. The link then stands next to the legal notice link or below the footer.', 'fines-finest-widerrufsbutton' ), FFWB_Settings::get( 'fuss_ziel' ) ) );
 			case 'last_keiner':
 				return esc_html__( 'No withdrawal received yet.', 'fines-finest-widerrufsbutton' );
 			case 'last':
@@ -1491,6 +1506,28 @@ class FFWB_Admin {
 				return esc_html( sprintf( __( 'On %s the brake against too many withdrawals could not write to the database. It counted in another way instead. If this happens more often, ask your hosting company or your online marketer to check the database.', 'fines-finest-widerrufsbutton' ), wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), (int) $z['zeit'] ) ) );
 		}
 		return '';
+	}
+
+	/**
+	 * Link „Noch einmal prüfen“ für die Prüfung der Startseite.
+	 *
+	 * @return string HTML.
+	 */
+	protected static function fuss_neu_link() {
+		return '<a href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=ffwb_fuss_pruefen' ), 'ffwb_fuss_pruefen' ) ) . '">' . esc_html__( 'Check again', 'fines-finest-widerrufsbutton' ) . '</a>';
+	}
+
+	/**
+	 * Startseite sofort neu prüfen.
+	 */
+	public static function fuss_pruefen() {
+		check_admin_referer( 'ffwb_fuss_pruefen' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'You are not allowed to do this.', 'fines-finest-widerrufsbutton' ), 403 );
+		}
+		FFWB_Fuss::auslieferung( true );
+		wp_safe_redirect( self::url( 'status' ) );
+		exit;
 	}
 
 	/**

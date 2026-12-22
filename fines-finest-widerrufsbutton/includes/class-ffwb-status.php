@@ -133,9 +133,10 @@ class FFWB_Status {
 	 * Alle Prüfungen. Je Prüfung: ok (true, false oder null für „unklar“), code und Werte.
 	 * Die Oberfläche übersetzt (FFWB_Admin::status_text()).
 	 *
+	 * @param bool $abruf Startseite abrufen und nachsehen, ob der Link darin steht. Sonst nur ein gemerktes Ergebnis.
 	 * @return array
 	 */
-	public static function pruefungen() {
+	public static function pruefungen( $abruf = false ) {
 		$out   = array();
 		$fuss  = FFWB_Fuss::zustand();
 		$seite = $fuss ? $fuss['seite'] : null;
@@ -198,6 +199,37 @@ class FFWB_Status {
 			'ok'   => $fuss && $fuss['live'],
 			'code' => $fuss ? ( $fuss['live'] ? 'fuss_live' : 'fuss_redaktion' ) : 'fuss_keine_seite',
 		);
+
+		// Nur wenn der Link für alle sichtbar sein soll. Sonst fehlt er im HTML zu Recht.
+		if ( $fuss && $fuss['live'] && ! FFWB_Plugin::still() && ( $abruf || is_array( get_transient( FFWB_Fuss::HTML_TRANSIENT ) ) ) ) {
+			$h = FFWB_Fuss::auslieferung();
+			if ( null === $h['anzahl'] ) {
+				$ok   = null;
+				$code = 'fuss_html_unklar';
+			} elseif ( $h['anzahl'] < 1 ) {
+				$ok   = false;
+				$code = 'fuss_html_fehlt';
+			} elseif ( $h['anzahl'] > 1 ) {
+				$ok   = null;
+				$code = 'fuss_html_mehrere';
+			} else {
+				$ok   = true;
+				$code = 'fuss_html_ok';
+			}
+			$out['fuss_html'] = array(
+				'ok'     => $ok,
+				'code'   => $code,
+				'anzahl' => $h['anzahl'],
+				'grund'  => $h['grund'],
+				'zeit'   => $h['zeit'],
+			);
+			if ( false === $h['ziel'] ) {
+				$out['fuss_ziel'] = array(
+					'ok'   => null,
+					'code' => 'fuss_ziel_fehlt',
+				);
+			}
+		}
 
 		$last         = get_option( 'ffwb_last' );
 		$out['last']  = array(

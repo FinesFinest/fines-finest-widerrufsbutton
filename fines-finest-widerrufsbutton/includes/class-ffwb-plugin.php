@@ -42,10 +42,11 @@ class FFWB_Plugin {
 	}
 
 	/**
-	 * Auf init: Shortcode, Block, REST, Formular.
+	 * Auf init: Shortcodes, Blöcke, REST, Formular.
 	 */
 	public static function auf_init() {
 		FFWB_Formular::init();
+		FFWB_Fuss::registrieren();
 	}
 
 	/**

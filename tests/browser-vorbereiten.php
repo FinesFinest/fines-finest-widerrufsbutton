@@ -8,6 +8,7 @@
  *   fluent           Fluent Forms, Freitext            (browser-fluent.mjs)
  *   fluent-angebote  Fluent Forms, Auswahl             (browser-angebote.mjs)
  *   fluent-alt       wie fluent-angebote, aber mit dem Markup der älteren Fassung des Snippets (gbw-*)
+ *   fuss             eigenes Formular, Ziel für den Fußlink wie bei Oxygen (browser-fusslink.mjs)
  *   pruefung         Eintrag mit markanten Werten      (browser-pruefung.mjs)
  *
  * Die Cookie-Datei bekommt eine Anmeldung als Admin für die Testseite.
@@ -47,6 +48,9 @@ $roh = array_merge(
 		'angebote'          => false !== strpos( $modus, 'angebote' ) || 'fluent-alt' === $modus ? "Fruehling | Kurs Frühling #Start\nBeratung | Beratung: Paket 3.0\nLang | Ein Angebot mit einem ziemlich langen Namen für schmale Bildschirme und kleine Telefone" : '',
 	)
 );
+if ( 'fuss' === $modus ) {
+	$roh['fuss_ziel'] = '#div_block-328-20';
+}
 if ( 'pruefung' === $modus ) {
 	$roh['testkopie'] = 'testkopie-x5k@kopie-test.example';
 }
