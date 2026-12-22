@@ -744,13 +744,18 @@ class FFWB_Kern {
 	protected static function notfall( $zeit, $d, $roh, $gesendet, $e = array() ) {
 		$ok = false;
 		try {
-			if ( self::zaehlen( 'notfall|stunde', HOUR_IN_SECONDS ) > self::NOTFALL_STUNDE ) {
+			$n = self::zaehlen( 'notfall|stunde', HOUR_IN_SECONDS );
+			if ( self::zaehler_fehler() ) {
+				// Ohne funktionierenden Zähler wirkt kein Deckel. Dann lieber keine Mail und der Besucherin den Fehler zeigen.
+				self::log( 'Notfall-Mail nicht verschickt: Zähler lässt sich nicht speichern.' );
+			} elseif ( $n > self::NOTFALL_STUNDE ) {
 				self::log( 'Notfall-Mail gebremst: mehr als ' . self::NOTFALL_STUNDE . ' in einer Stunde.' );
 			} else {
 				$werte = array();
 				foreach ( array( 'vorname', 'nachname', 'email', 'vertrag', 'datum' ) as $k ) {
 					$v           = isset( $e[ $k ] ) && is_scalar( $e[ $k ] ) ? (string) $e[ $k ] : '';
-					$werte[ $k ] = FFWB_Eintraege::feld( preg_replace( '/[\x00-\x1F\x7F]/', '', $v ), 255 );
+					$v           = preg_replace( '/[\x00-\x1F\x7F]/', '', wp_check_invalid_utf8( $v, true ) );
+					$werte[ $k ] = trim( function_exists( 'mb_substr' ) ? mb_substr( $v, 0, 255 ) : substr( $v, 0, 255 ) );
 				}
 				$w  = FFWB_Texte::notfall_warnung( '' !== $zeit ? $zeit : gmdate( 'd.m.Y H:i' ) . ' UTC', $d, self::clean( $roh, 190 ), $gesendet, $werte, ! empty( $e['spam'] ) );
 				$ok = (bool) wp_mail( self::warn_an(), $w['betreff'], $w['text'], array( 'Content-Type: text/plain; charset=UTF-8' ) );
