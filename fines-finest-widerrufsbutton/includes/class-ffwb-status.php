@@ -286,7 +286,78 @@ class FFWB_Status {
 				'zeit' => $db,
 			);
 		}
+		$addon = FFWB_Hooks::letzter_fehler();
+		if ( $addon ) {
+			$out['addon_fehler'] = array(
+				'ok'   => false,
+				'code' => 'addon_fehler',
+				'hook' => $addon['hook'],
+				'ort'  => isset( $addon['ort'] ) ? $addon['ort'] : '',
+				'zeit' => $addon['zeit'],
+			);
+		}
 
+		return $out + self::addons( $out, $abruf );
+	}
+
+	/**
+	 * Zeilen aus Add-ons (Filter ffwb_status_pruefungen). Sie kommen dazu, die eigenen Prüfungen des
+	 * Plugins lassen sich nicht überschreiben.
+	 *
+	 * @param array $eigene Prüfungen des Plugins.
+	 * @param bool  $abruf  Reiter Status ist offen, Prüfungen dürfen etwas dauern.
+	 * @return array
+	 */
+	protected static function addons( $eigene, $abruf ) {
+		$neu = FFWB_Hooks::sicher( 'ffwb_status_pruefungen', fn() => apply_filters( 'ffwb_status_pruefungen', array(), (bool) $abruf ), array() );
+		$out = array();
+		foreach ( is_array( $neu ) ? $neu : array() as $k => $z ) {
+			if ( ! is_string( $k ) || isset( $eigene[ $k ] ) || ! preg_match( '/^[a-z0-9_-]{1,40}$/D', $k ) ) {
+				continue;
+			}
+			if ( ! is_array( $z ) || empty( $z['text'] ) || ! is_string( $z['text'] ) ) {
+				continue;
+			}
+			$out[ $k ] = array(
+				'ok'   => isset( $z['ok'] ) && is_bool( $z['ok'] ) ? $z['ok'] : null,
+				'code' => 'addon',
+				'text' => $z['text'],
+			);
+		}
 		return $out;
+	}
+
+	/**
+	 * Status zum Weitergeben, zum Beispiel an eine Übersicht über mehrere Websites. Nur einfache Werte
+	 * (gut für JSON), keine Angaben von Personen, keine Adressen und keine Texte aus Add-ons.
+	 *
+	 * @param bool $abruf Startseite abrufen und den Link suchen.
+	 * @return array
+	 */
+	public static function bericht( $abruf = false ) {
+		$pruefungen = array();
+		$probleme   = array();
+		foreach ( self::pruefungen( $abruf ) as $k => $z ) {
+			$pruefungen[ $k ] = array(
+				'ok'   => $z['ok'],
+				'code' => $z['code'],
+			);
+			if ( false === $z['ok'] ) {
+				$probleme[] = $k;
+			}
+		}
+		$last = get_option( 'ffwb_last' );
+		return array(
+			'schema'          => 1,
+			'version'         => FFWB_VERSION,
+			'zeit'            => FFWB_Kern::now(),
+			'still'           => FFWB_Plugin::still(),
+			'formular'        => FFWB_Formular::art(),
+			'probleme'        => $probleme,
+			'pruefungen'      => $pruefungen,
+			'widerrufe'       => FFWB_Eintraege::anzahl( 'eingang' ),
+			'offen'           => count( (array) get_option( 'ffwb_offen', array() ) ) + (int) get_option( 'ffwb_offen_mehr', 0 ),
+			'letzter_eingang' => is_array( $last ) && isset( $last['ts'] ) ? (int) $last['ts'] : 0,
+		);
 	}
 }

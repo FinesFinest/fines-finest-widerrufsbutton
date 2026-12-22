@@ -188,7 +188,17 @@ class FFWB_Eintraege {
 		if ( ! FFWB_Install::ready() || (int) $id < 1 ) {
 			return 0;
 		}
-		return (int) $wpdb->delete( $wpdb->prefix . 'ffwb_eintraege', array( 'id' => (int) $id ), array( '%d' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$z = self::holen( (int) $id );
+		$n = (int) $wpdb->delete( $wpdb->prefix . 'ffwb_eintraege', array( 'id' => (int) $id ), array( '%d' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		if ( $n && $z ) {
+			FFWB_Hooks::still_ausfuehren(
+				'ffwb_eintrag_geloescht',
+				function () use ( $z ) {
+					do_action( 'ffwb_eintrag_geloescht', $z );
+				}
+			);
+		}
+		return $n;
 	}
 
 	/**

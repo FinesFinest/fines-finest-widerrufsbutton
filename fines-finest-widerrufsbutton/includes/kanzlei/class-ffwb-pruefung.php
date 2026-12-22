@@ -539,7 +539,7 @@ class FFWB_Pruefung {
 	 */
 	public static function stellen() {
 		$manuell = new FFWB_Pruefstelle_Manuell();
-		$roh     = apply_filters( 'ffwb_pruefstellen', array( 'manuell' => $manuell ) );
+		$roh     = FFWB_Hooks::sicher( 'ffwb_pruefstellen', fn() => apply_filters( 'ffwb_pruefstellen', array( 'manuell' => $manuell ) ), array() );
 		$out     = array( 'manuell' => $manuell );
 		if ( ! is_array( $roh ) ) {
 			return $out;

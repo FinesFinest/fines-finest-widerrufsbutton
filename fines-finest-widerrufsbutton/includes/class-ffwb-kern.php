@@ -32,11 +32,17 @@ class FFWB_Kern {
 
 	/**
 	 * Jetzt als Zeitstempel. Tests verschieben die Zeit über den Filter ffwb_now.
+	 * Nicht über FFWB_Hooks::sicher(): Das braucht selbst die Uhrzeit.
 	 *
 	 * @return int
 	 */
 	public static function now() {
-		return (int) apply_filters( 'ffwb_now', time() );
+		try {
+			$jetzt = (int) apply_filters( 'ffwb_now', time() );
+		} catch ( \Throwable $t ) {
+			$jetzt = 0;
+		}
+		return $jetzt > 0 ? $jetzt : time();
 	}
 
 	/**
@@ -152,7 +158,7 @@ class FFWB_Kern {
 	 */
 	public static function ip() {
 		$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
-		$f  = apply_filters( 'ffwb_client_ip', $ip );
+		$f  = FFWB_Hooks::sicher( 'ffwb_client_ip', fn() => apply_filters( 'ffwb_client_ip', $ip ), $ip );
 		if ( is_string( $f ) && false !== filter_var( trim( $f ), FILTER_VALIDATE_IP ) ) {
 			$ip = trim( $f );
 		}
@@ -341,7 +347,8 @@ class FFWB_Kern {
 	 * @return bool
 	 */
 	public static function hinter_proxy() {
-		return (bool) apply_filters( 'ffwb_hinter_proxy', ! empty( FFWB_Settings::get( 'hinter_proxy' ) ) );
+		$an = ! empty( FFWB_Settings::get( 'hinter_proxy' ) );
+		return (bool) FFWB_Hooks::sicher( 'ffwb_hinter_proxy', fn() => apply_filters( 'ffwb_hinter_proxy', $an ), $an );
 	}
 
 	/**

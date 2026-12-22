@@ -42,6 +42,22 @@ class FFWB_Hooks {
 	}
 
 	/**
+	 * Wie sicher(), dazu ohne Ausgabe: Was ein Add-on dabei ausgibt, würde die Antwort an die Person
+	 * zerstören. Das Formular zeigte dann einen Fehler, obwohl der Widerruf angekommen ist.
+	 *
+	 * @param string   $name   Name des Hooks.
+	 * @param callable $aufruf Funktion mit dem do_action().
+	 */
+	public static function still_ausfuehren( $name, $aufruf ) {
+		$ebene = ob_get_level();
+		ob_start();
+		self::sicher( $name, $aufruf );
+		while ( ob_get_level() > $ebene ) {
+			ob_end_clean();
+		}
+	}
+
+	/**
 	 * Fehler protokollieren und für den Status merken, höchstens einmal pro Stunde.
 	 * In der Option steht nur der Ort des Fehlers, nicht die Meldung: Die könnte Angaben von
 	 * Besucher*innen enthalten.

@@ -120,7 +120,9 @@ class FFWB_Admin {
 				'callback' => array( __CLASS__, 'tab_status' ),
 			),
 		);
-		$tabs = apply_filters( 'ffwb_admin_tabs', $tabs );
+		$neu = FFWB_Hooks::sicher( 'ffwb_admin_tabs', fn() => apply_filters( 'ffwb_admin_tabs', $tabs ), $tabs );
+		// Unbrauchbares Ergebnis eines Add-ons: Deine eigenen Reiter bleiben.
+		$tabs = is_array( $neu ) ? $neu : $tabs;
 		foreach ( $tabs as $k => $t ) {
 			if ( ! is_array( $t ) || empty( $t['title'] ) || empty( $t['callback'] ) || ! is_callable( $t['callback'] ) ) {
 				unset( $tabs[ $k ] );
@@ -1314,6 +1316,13 @@ class FFWB_Admin {
 			);
 			echo '<textarea class="large-text" rows="14" readonly aria-label="' . esc_attr__( 'Confirmation text', 'fines-finest-widerrufsbutton' ) . '">' . esc_textarea( FFWB_Texte::bestaetigung_betreff() . "\n\n" . FFWB_Texte::bestaetigung_text( $d ) ) . '</textarea></div>';
 		}
+		$z['angebot'] = FFWB_Angebote::kennung( $z['vertrag'] );
+		FFWB_Hooks::sicher(
+			'ffwb_eintrag_detail',
+			function () use ( $z ) {
+				do_action( 'ffwb_eintrag_detail', $z );
+			}
+		);
 	}
 
 	/**
@@ -1360,7 +1369,12 @@ class FFWB_Admin {
 		echo '<div class="ffwb-karte"><h2>' . esc_html__( 'Updates', 'fines-finest-widerrufsbutton' ) . '</h2>';
 		/* translators: %s: version */
 		echo '<p>' . esc_html( sprintf( __( 'Installed version: %s.', 'fines-finest-widerrufsbutton' ), FFWB_VERSION ) ) . '</p>';
-		do_action( 'ffwb_status_extra' );
+		FFWB_Hooks::sicher(
+			'ffwb_status_extra',
+			function () {
+				do_action( 'ffwb_status_extra' );
+			}
+		);
 		echo '</div>';
 	}
 
@@ -1372,7 +1386,11 @@ class FFWB_Admin {
 	public static function status_box( $kurz ) {
 		$p = FFWB_Status::pruefungen( ! $kurz );
 		echo '<div class="ffwb-karte ffwb-status"><h2>' . esc_html__( 'Status', 'fines-finest-widerrufsbutton' ) . '</h2><ul class="ffwb-status-liste">';
-		$keys = $kurz ? array( 'seite', 'formular', 'smtp', 'fuss' ) : array( 'einstellungen', 'seite', 'formular', 'smtp', 'fuss', 'fuss_html', 'fuss_ziel', 'last', 'offen', 'test', 'proxy', 'speichern', 'cache', 'bremse_db' );
+		$keys = $kurz ? array( 'seite', 'formular', 'smtp', 'fuss' ) : array( 'einstellungen', 'seite', 'formular', 'smtp', 'fuss', 'fuss_html', 'fuss_ziel', 'last', 'offen', 'test', 'proxy', 'speichern', 'cache', 'bremse_db', 'addon_fehler' );
+		if ( ! $kurz ) {
+			// Zeilen aus Add-ons stehen am Ende.
+			$keys = array_merge( $keys, array_diff( array_keys( wp_list_filter( $p, array( 'code' => 'addon' ) ) ), $keys ) );
+		}
 		foreach ( $keys as $k ) {
 			if ( ! isset( $p[ $k ] ) ) {
 				continue;
@@ -1455,6 +1473,11 @@ class FFWB_Admin {
 				return esc_html__( 'Visitors do not see the footer link "Vertrag widerrufen" yet. You see it while logged in: scroll to the very bottom of your website. Behind the link it says in brackets what is still missing. Once that is fixed, everyone sees the link.', 'fines-finest-widerrufsbutton' );
 			case 'fuss_keine_seite':
 				return esc_html__( 'No footer link yet: the page is missing.', 'fines-finest-widerrufsbutton' );
+			case 'addon':
+				return wp_kses_post( $z['text'] );
+			case 'addon_fehler':
+				/* translators: 1: name of a hook, 2: file and line, 3: date and time */
+				return esc_html( sprintf( __( 'An add-on or snippet caused an error at the interface %1$s (%2$s, %3$s). Withdrawals are still stored. Pass this line on to whoever set up the add-on. The notice disappears after 30 days.', 'fines-finest-widerrufsbutton' ), $z['hook'], $z['ort'], FFWB_Eintraege::zeit_lokal( gmdate( 'Y-m-d H:i:s', (int) $z['zeit'] ) ) ) );
 			case 'fuss_html_ok':
 				return esc_html__( 'The link is on your homepage the way visitors get it.', 'fines-finest-widerrufsbutton' ) . ' ' . self::fuss_neu_link();
 			case 'fuss_html_fehlt':

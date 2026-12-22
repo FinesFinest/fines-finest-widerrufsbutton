@@ -19,6 +19,7 @@ class FFWB_Plugin {
 	 */
 	public static function init() {
 		add_action( 'plugins_loaded', array( 'FFWB_Install', 'version_pruefen' ), 20 );
+		add_action( 'plugins_loaded', array( __CLASS__, 'geladen' ), 25 );
 		add_action( 'init', array( __CLASS__, 'auf_init' ) );
 		add_action( 'ffwb_sammelbericht', array( 'FFWB_Kern', 'sammelbericht_senden' ) );
 		add_action( 'ffwb_spam_aufraeumen', array( 'FFWB_Install', 'aufraeumen' ) );
@@ -42,6 +43,18 @@ class FFWB_Plugin {
 	}
 
 	/**
+	 * Startpunkt für Add-ons: Ab hier sind alle Klassen da und die Datenbank ist auf dem Stand der Version.
+	 */
+	public static function geladen() {
+		FFWB_Hooks::sicher(
+			'ffwb_geladen',
+			function () {
+				do_action( 'ffwb_geladen', FFWB_VERSION );
+			}
+		);
+	}
+
+	/**
 	 * Auf init: Shortcodes, Blöcke, REST, Formular.
 	 */
 	public static function auf_init() {
@@ -50,13 +63,19 @@ class FFWB_Plugin {
 	}
 
 	/**
-	 * Antwortvorlagen für Antworten auf Widerrufe. Platzhalter für Teil B: Ohne Erweiterung leer.
+	 * Antwortvorlagen für Antworten auf Widerrufe. Ohne Add-on leer. Unvollständige fallen weg.
 	 *
 	 * @return array id => array( 'titel' => …, 'text' => … ).
 	 */
 	public static function antwortvorlagen() {
-		$v = apply_filters( 'ffwb_antwortvorlagen', array() );
-		return is_array( $v ) ? $v : array();
+		$v   = FFWB_Hooks::sicher( 'ffwb_antwortvorlagen', fn() => apply_filters( 'ffwb_antwortvorlagen', array() ), array() );
+		$out = array();
+		foreach ( is_array( $v ) ? $v : array() as $id => $x ) {
+			if ( is_array( $x ) && isset( $x['titel'], $x['text'] ) && is_string( $x['titel'] ) && is_string( $x['text'] ) ) {
+				$out[ $id ] = $x;
+			}
+		}
+		return $out;
 	}
 
 	/**
@@ -66,7 +85,8 @@ class FFWB_Plugin {
 	 * @return int
 	 */
 	public static function loeschfrist_jahre() {
-		return max( 1, (int) apply_filters( 'ffwb_loeschfrist_jahre', 3 ) );
+		$j = FFWB_Hooks::sicher( 'ffwb_loeschfrist_jahre', fn() => apply_filters( 'ffwb_loeschfrist_jahre', 3 ), 3 );
+		return is_numeric( $j ) ? max( 1, (int) $j ) : 3;
 	}
 
 	/**
@@ -76,6 +96,7 @@ class FFWB_Plugin {
 	 * @return bool
 	 */
 	public static function still() {
-		return (bool) apply_filters( 'ffwb_still', FFWB_Snippet::aktiv() );
+		$aktiv = FFWB_Snippet::aktiv();
+		return (bool) FFWB_Hooks::sicher( 'ffwb_still', fn() => apply_filters( 'ffwb_still', $aktiv ), $aktiv );
 	}
 }

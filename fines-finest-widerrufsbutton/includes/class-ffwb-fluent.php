@@ -135,22 +135,27 @@ class FFWB_Fluent {
 		);
 		FFWB_Eintraege::ergebnis( $id, $erg['gesendet'], $erg['gebremst'] );
 		if ( ! $spam ) {
-			$d = $erg['daten'];
-			do_action(
+			$d       = $erg['daten'];
+			$eintrag = array(
+				'id'              => $id,
+				'eingang_gmt'     => gmdate( 'Y-m-d H:i:s', FFWB_Kern::now() ),
+				'status'          => 'eingang',
+				'quelle'          => 'fluent',
+				'fluent_entry_id' => (int) $entry_id,
+				'vorname'         => isset( $names['first_name'] ) && is_scalar( $names['first_name'] ) ? FFWB_Eintraege::feld( $names['first_name'], 100 ) : '',
+				'nachname'        => isset( $names['last_name'] ) && is_scalar( $names['last_name'] ) ? FFWB_Eintraege::feld( $names['last_name'], 100 ) : '',
+				'email'           => $d['email'],
+				'vertrag'         => isset( $form_data['vertrag'] ) && is_scalar( $form_data['vertrag'] ) ? FFWB_Eintraege::feld( $form_data['vertrag'], 255 ) : '',
+				'datum'           => isset( $form_data['buchungsdatum'] ) && is_scalar( $form_data['buchungsdatum'] ) ? FFWB_Eintraege::feld( $form_data['buchungsdatum'], 50 ) : '',
+				'bestaetigung'    => $erg['gesendet'] ? 1 : 0,
+				'gebremst'        => $erg['gebremst'],
+			);
+			$eintrag['angebot'] = FFWB_Angebote::kennung( $eintrag['vertrag'] );
+			FFWB_Hooks::still_ausfuehren(
 				'ffwb_nach_widerruf',
-				array(
-					'id'              => $id,
-					'quelle'          => 'fluent',
-					'fluent_entry_id' => (int) $entry_id,
-					'vorname'         => isset( $names['first_name'] ) && is_scalar( $names['first_name'] ) ? FFWB_Eintraege::feld( $names['first_name'], 100 ) : '',
-					'nachname'        => isset( $names['last_name'] ) && is_scalar( $names['last_name'] ) ? FFWB_Eintraege::feld( $names['last_name'], 100 ) : '',
-					'email'           => $d['email'],
-					'vertrag'         => isset( $form_data['vertrag'] ) && is_scalar( $form_data['vertrag'] ) ? FFWB_Eintraege::feld( $form_data['vertrag'], 255 ) : '',
-					'datum'           => isset( $form_data['buchungsdatum'] ) && is_scalar( $form_data['buchungsdatum'] ) ? FFWB_Eintraege::feld( $form_data['buchungsdatum'], 50 ) : '',
-					'bestaetigung'    => $erg['gesendet'] ? 1 : 0,
-					'gebremst'        => $erg['gebremst'],
-				),
-				'fluent'
+				function () use ( $eintrag ) {
+					do_action( 'ffwb_nach_widerruf', $eintrag, 'fluent' );
+				}
 			);
 		}
 	}

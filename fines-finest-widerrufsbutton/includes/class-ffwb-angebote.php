@@ -247,6 +247,32 @@ class FFWB_Angebote {
 	}
 
 	/**
+	 * Kennung des Angebots zu einer Angabe, für Add-ons (zum Beispiel ein Buchungs-Plugin).
+	 *
+	 * @param mixed $vertrag Angabe aus einem Eintrag.
+	 * @return string Kennung oder leer, wenn die Angabe zu keinem Angebot gehört.
+	 */
+	public static function kennung( $vertrag ) {
+		$treffer = is_scalar( $vertrag ) ? self::treffer( trim( (string) $vertrag ) ) : null;
+		return $treffer ? $treffer[0] : '';
+	}
+
+	/**
+	 * Adresse der Widerrufsseite, auf Wunsch mit vorausgewähltem Angebot. Für Knöpfe und Mails in Add-ons.
+	 *
+	 * @param string $kennung Kennung. Eine unbekannte ergibt die Adresse ohne Vorauswahl.
+	 * @return string Adresse (vor der Ausgabe mit esc_url() behandeln) oder leer, solange die Seite nicht live ist.
+	 */
+	public static function link( $kennung = '' ) {
+		$z = FFWB_Fuss::zustand();
+		if ( ! $z || ! $z['live'] || FFWB_Plugin::still() ) {
+			return '';
+		}
+		$k = self::finden( $kennung );
+		return '' === $k ? $z['url'] : add_query_arg( self::PARAMETER, rawurlencode( $k ), $z['url'] );
+	}
+
+	/**
 	 * Vertrag für die Mail bereinigen. Namen aus deiner Liste bleiben, wie du sie eingetragen hast.
 	 * Alles, was Besucher*innen selbst schreiben, geht durch FFWB_Kern::frei().
 	 *

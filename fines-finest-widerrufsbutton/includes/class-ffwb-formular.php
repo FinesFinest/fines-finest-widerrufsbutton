@@ -205,7 +205,8 @@ class FFWB_Formular {
 	 * @return int
 	 */
 	public static function mindestzeit() {
-		return max( 0, (int) apply_filters( 'ffwb_mindestzeit', 3 ) );
+		$s = FFWB_Hooks::sicher( 'ffwb_mindestzeit', fn() => apply_filters( 'ffwb_mindestzeit', 3 ), 3 );
+		return is_numeric( $s ) ? max( 0, (int) $s ) : 3;
 	}
 
 	/**
@@ -455,13 +456,21 @@ class FFWB_Formular {
 					$w,
 					array(
 						'id'           => 0,
+						'eingang_gmt'  => gmdate( 'Y-m-d H:i:s', FFWB_Kern::now() ),
+						'status'       => 'eingang',
 						'quelle'       => 'eigen',
 						'bestaetigung' => $erg['gesendet'] ? 1 : 0,
 						'gebremst'     => $erg['gebremst'],
 					)
 				);
 			}
-			do_action( 'ffwb_nach_widerruf', $eintrag, 'eigen' );
+			$eintrag['angebot'] = FFWB_Angebote::kennung( $eintrag['vertrag'] );
+			FFWB_Hooks::still_ausfuehren(
+				'ffwb_nach_widerruf',
+				function () use ( $eintrag ) {
+					do_action( 'ffwb_nach_widerruf', $eintrag, 'eigen' );
+				}
+			);
 		}
 		return array(
 			'ok'       => true,
