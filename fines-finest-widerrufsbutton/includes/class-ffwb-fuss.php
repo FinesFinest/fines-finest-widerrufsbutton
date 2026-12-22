@@ -7,7 +7,9 @@
  * der Link unter der Fußzeile.
  *
  * Wer den Link selbst setzen will: Block „Link zum Widerruf“, Shortcode [fines_finest_widerrufslink] oder
- * Menüpunkt. Der automatische Link tritt dann auf dieser Seite zurück.
+ * Menüpunkt. Der automatische Link steht trotzdem immer im HTML, denn der Server weiß nicht, wo auf der
+ * Seite der eigene landet und ob er zu sehen ist. Steht er sichtbar in der Fußzeile, blendet das Skript den
+ * automatischen aus. Ohne JavaScript stehen dann beide da, aber nie keiner.
  *
  * @package FinesFinestWiderrufsbutton
  */
@@ -37,16 +39,14 @@ class FFWB_Fuss {
 	const HTML_TRANSIENT = 'ffwb_fuss_html';
 
 	/**
+	 * Sperre, solange das Plugin die Startseite abruft.
+	 */
+	const SPERRE = 'ffwb_fuss_abruf';
+
+	/**
 	 * Hervorgehoben, mit großer Tippfläche.
 	 */
 	const STIL_FETT = 'display:inline-flex;align-items:center;min-height:44px;font-weight:700;';
-
-	/**
-	 * Anzahl der selbst gesetzten Links in diesem Aufruf.
-	 *
-	 * @var int
-	 */
-	protected static $selbst = 0;
 
 	/**
 	 * Automatischer Link schon ausgegeben?
@@ -60,7 +60,7 @@ class FFWB_Fuss {
 	 */
 	public static function init() {
 		add_action( 'wp_footer', array( __CLASS__, 'ausgabe' ), 5 );
-		add_filter( 'wp_nav_menu_objects', array( __CLASS__, 'menue' ), 20, 2 );
+		add_filter( 'wp_nav_menu_objects', array( __CLASS__, 'menue' ), 20 );
 		add_filter( 'render_block_core/navigation-link', array( __CLASS__, 'navigation' ), 10, 2 );
 		add_action( 'admin_head-nav-menus.php', array( __CLASS__, 'menue_kasten' ) );
 	}
@@ -184,20 +184,8 @@ class FFWB_Fuss {
 		}
 		return array(
 			'url'    => $z['url'],
-			'zusatz' => '' !== $grund ? ' (nur für dich sichtbar: ' . $grund . ')' : '',
+			'zusatz' => '' !== $grund ? ( $z['live'] ? ' (für alle sichtbar, diesen Hinweis siehst nur du: ' : ' (nur für dich sichtbar: ' ) . $grund . ')' : '',
 		);
-	}
-
-	/**
-	 * Merken, dass auf dieser Seite ein selbst gesetzter Link steht. Dann kommt der automatische Link
-	 * nur noch als Ersatz mit. Vorschautexte und Angaben im Seitenkopf zählen nicht, dort sieht den
-	 * Link niemand.
-	 */
-	protected static function merken() {
-		if ( doing_action( 'wp_head' ) || doing_filter( 'get_the_excerpt' ) || is_feed() ) {
-			return;
-		}
-		++self::$selbst;
 	}
 
 	/**
@@ -210,7 +198,6 @@ class FFWB_Fuss {
 		if ( ! $s ) {
 			return '';
 		}
-		self::merken();
 		return '<a class="ffwb-link" href="' . esc_url( $s['url'] ) . '"' . ( 'fett' === FFWB_Settings::get( 'fuss_stil' ) ? ' style="' . esc_attr( self::STIL_FETT ) . '"' : '' ) . '>' . esc_html( 'Vertrag widerrufen' . $s['zusatz'] ) . '</a>';
 	}
 
@@ -246,47 +233,28 @@ class FFWB_Fuss {
 	/**
 	 * Klassische Menüs: Adresse einsetzen. Solange der Link nicht live ist, fehlt der Punkt für Besucher*innen.
 	 *
-	 * @param array  $punkte Menüpunkte.
-	 * @param object $args   Angaben zum Menü.
+	 * @param array $punkte Menüpunkte.
 	 * @return array
 	 */
-	public static function menue( $punkte, $args ) {
+	public static function menue( $punkte ) {
 		if ( ! is_array( $punkte ) ) {
 			return $punkte;
 		}
-		$s = null;
 		foreach ( $punkte as $i => $p ) {
-			$url = isset( $p->url ) ? $p->url : '';
-			if ( self::ist_anker( $url ) ) {
-				$s = null === $s ? ( self::sichtbar() ? self::sichtbar() : false ) : $s;
-				if ( ! $s ) {
-					unset( $punkte[ $i ] );
-					continue;
-				}
-				$p->url       = $s['url'];
-				$p->title    .= $s['zusatz'];
-				$p->classes   = isset( $p->classes ) ? (array) $p->classes : array();
-				$p->classes[] = 'ffwb-link-menue';
-				self::merken();
-			} elseif ( self::ist_fussmenue( $args ) && isset( $p->title ) && self::ist_widerruf( $url, $p->title ) ) {
-				self::merken();
+			if ( ! self::ist_anker( isset( $p->url ) ? $p->url : '' ) ) {
+				continue;
 			}
+			$s = self::sichtbar();
+			if ( ! $s ) {
+				unset( $punkte[ $i ] );
+				continue;
+			}
+			$p->url       = $s['url'];
+			$p->title    .= $s['zusatz'];
+			$p->classes   = isset( $p->classes ) ? (array) $p->classes : array();
+			$p->classes[] = 'ffwb-link-menue';
 		}
 		return $punkte;
-	}
-
-	/**
-	 * Gehört das Menü in die Fußzeile? Nur dann ersetzt ein normaler Menüpunkt den automatischen Link.
-	 * Ein Punkt im Hauptmenü genügt nicht, auf dem Handy steckt er meist hinter einem Knopf.
-	 *
-	 * @param object $args Angaben zum Menü.
-	 * @return bool
-	 */
-	protected static function ist_fussmenue( $args ) {
-		$ort  = isset( $args->theme_location ) && is_string( $args->theme_location ) ? $args->theme_location : '';
-		$menu = isset( $args->menu ) ? $args->menu : '';
-		$name = is_object( $menu ) && isset( $menu->name ) ? $menu->name : ( is_string( $menu ) ? $menu : '' );
-		return (bool) preg_match( '/foot|fu(ss|ß)/iu', $ort . ' ' . $name );
 	}
 
 	/**
@@ -342,7 +310,6 @@ class FFWB_Fuss {
 		if ( '' !== $s['zusatz'] ) {
 			$t->set_attribute( 'title', trim( $s['zusatz'], ' ()' ) );
 		}
-		self::merken();
 		return $t->get_updated_html();
 	}
 
@@ -362,7 +329,7 @@ class FFWB_Fuss {
 		echo '<input type="hidden" class="menu-item-type" name="menu-item[-1][menu-item-type]" value="custom">';
 		echo '<input type="hidden" class="menu-item-title" name="menu-item[-1][menu-item-title]" value="Vertrag widerrufen">';
 		echo '<input type="hidden" class="menu-item-url" name="menu-item[-1][menu-item-url]" value="' . esc_attr( self::ANKER ) . '">';
-		echo '</li></ul></div><p class="description">' . esc_html__( 'Best in the footer menu. Visitors see the menu item as soon as the page is published and the settings are complete. The automatic footer link then steps back.', 'fines-finest-widerrufsbutton' ) . '</p>';
+		echo '</li></ul></div><p class="description">' . esc_html__( 'Best in the footer menu. Visitors see the menu item as soon as the page is published and the settings are complete. The automatic footer link then steps back.', 'fines-finest-widerrufsbutton' ) . ' ' . esc_html__( 'Leave the address #ffwb-widerruf as it is. The plugin puts in the right one.', 'fines-finest-widerrufsbutton' ) . '</p>';
 		echo '<p class="button-controls"><span class="add-to-menu"><button type="submit" class="button submit-add-to-menu right" name="add-post-type-menu-item" id="submit-posttype-ffwb" value="1">' . esc_html__( 'Add to menu', 'fines-finest-widerrufsbutton' ) . '</button><span class="spinner"></span></span></p></div>';
 	}
 
@@ -378,9 +345,8 @@ class FFWB_Fuss {
 	}
 
 	/**
-	 * Automatischer Link in der Fußzeile. Steht schon ein selbst gesetzter Link auf der Seite, kommt der
-	 * automatische nur in einem <template> mit: Er ist dann nicht Teil der Seite. Das Skript holt ihn
-	 * heraus, wenn der selbst gesetzte Link doch nicht zu sehen ist (zum Beispiel am Handy ausgeblendet).
+	 * Automatischer Link in der Fußzeile. Ob ein selbst gesetzter ihn ersetzt, entscheidet das Skript im
+	 * Browser, nur dort ist zu sehen, was die Person sieht.
 	 */
 	public static function ausgabe() {
 		if ( self::$fertig || is_admin() || self::im_builder() ) {
@@ -391,12 +357,9 @@ class FFWB_Fuss {
 			return;
 		}
 		self::$fertig = true;
-		$ersatz       = self::$selbst > 0;
 		// Ersatzplatz unter der Fußzeile: gut sichtbar und mindestens 44 Pixel hoch, auch ohne Skript.
 		$stil = 'display:inline-flex;align-items:center;min-height:44px;padding:0 4px;' . ( 'fett' === FFWB_Settings::get( 'fuss_stil' ) ? 'font-weight:700;' : '' );
-		echo $ersatz ? '<template id="ffwb-fuss-ersatz">' : '';
 		echo '<div id="ffwb-fuss" style="text-align:center;padding:10px 16px 14px;font-size:14px;"><a id="ffwb-fuss-link" style="' . esc_attr( $stil ) . '" href="' . esc_url( $s['url'] ) . '">' . esc_html( 'Vertrag widerrufen' . $s['zusatz'] ) . '</a></div>';
-		echo $ersatz ? '</template>' : '';
 
 		wp_enqueue_script( 'ffwb-fuss', FFWB_URL . 'assets/js/ffwb-fuss.js', array(), FFWB_VERSION, array( 'in_footer' => true ) );
 		wp_add_inline_script(
@@ -419,74 +382,151 @@ class FFWB_Fuss {
 	 * Startseite ohne Anmeldung ab und merkt sich das Ergebnis zehn Minuten.
 	 *
 	 * @param bool $neu Zwischenspeicher übergehen.
-	 * @return array anzahl (int oder null, wenn nicht prüfbar), ziel (bool oder null), grund, zeit.
+	 * @return array anzahl (int oder null, wenn nicht prüfbar), auto (bool), fuss (int), ziel (bool oder null), grund, zeit.
 	 */
 	public static function auslieferung( $neu = false ) {
 		$alt = $neu ? false : get_transient( self::HTML_TRANSIENT );
-		if ( is_array( $alt ) && array_key_exists( 'anzahl', $alt ) ) {
+		if ( is_array( $alt ) && array_key_exists( 'anzahl', $alt ) && isset( $alt['auto'] ) ) {
 			return $alt;
 		}
 		$erg = array(
 			'anzahl' => null,
+			'auto'   => false,
+			'fuss'   => 0,
 			'ziel'   => null,
 			'grund'  => '',
 			'zeit'   => time(),
 		);
-		$r   = wp_remote_get(
-			home_url( '/' ),
-			array(
-				'timeout'             => 6,
-				'redirection'         => 3,
-				'limit_response_size' => 3 * MB_IN_BYTES,
-				'sslverify'           => apply_filters( 'https_local_ssl_verify', false ), // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Filter von WordPress für Abrufe der eigenen Seite.
-			)
-		);
-		if ( is_wp_error( $r ) ) {
-			$erg['grund'] = 'abruf';
-		} elseif ( 200 !== (int) wp_remote_retrieve_response_code( $r ) ) {
-			$erg['grund'] = 'http ' . (int) wp_remote_retrieve_response_code( $r );
+		// Fragt ein Add-on den Status auf der Startseite selbst ab, riefe sich die Seite sonst endlos selbst auf.
+		if ( get_transient( self::SPERRE ) ) {
+			$erg['grund'] = 'laeuft';
+			return $erg;
+		}
+		set_transient( self::SPERRE, 1, MINUTE_IN_SECONDS );
+		$html = self::abrufen();
+		delete_transient( self::SPERRE );
+		if ( is_wp_error( $html ) ) {
+			$erg['grund'] = $html->get_error_code();
+		} elseif ( false === stripos( $html, '</body>' ) ) {
+			$erg['grund'] = 'unvollstaendig';
 		} else {
-			$html = (string) wp_remote_retrieve_body( $r );
-			if ( false === stripos( $html, '</body>' ) ) {
-				$erg['grund'] = 'unvollstaendig';
-			} else {
-				$erg = array_merge( $erg, self::zaehlen( $html ) );
-			}
+			$erg = array_merge( $erg, self::zaehlen( $html ) );
 		}
 		set_transient( self::HTML_TRANSIENT, $erg, 10 * MINUTE_IN_SECONDS );
 		return $erg;
 	}
 
 	/**
+	 * Startseite abrufen. Weiterleitungen folgt das Plugin nur auf der eigenen Website.
+	 *
+	 * @return string|WP_Error HTML oder Fehler mit dem Grund als Code: abruf, umleitung, http NNN.
+	 */
+	protected static function abrufen() {
+		$url = home_url( '/' );
+		for ( $i = 0; $i <= 3; $i++ ) {
+			$r = wp_remote_get(
+				$url,
+				array(
+					'timeout'             => 6,
+					'redirection'         => 0,
+					'limit_response_size' => 3 * MB_IN_BYTES,
+					'sslverify'           => apply_filters( 'https_local_ssl_verify', false ), // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Filter von WordPress für Abrufe der eigenen Seite.
+				)
+			);
+			if ( is_wp_error( $r ) ) {
+				return new WP_Error( 'abruf' );
+			}
+			$code = (int) wp_remote_retrieve_response_code( $r );
+			if ( 200 === $code ) {
+				return (string) wp_remote_retrieve_body( $r );
+			}
+			$ort = wp_remote_retrieve_header( $r, 'location' );
+			$ort = is_array( $ort ) ? end( $ort ) : $ort;
+			if ( ! in_array( $code, array( 301, 302, 303, 307, 308 ), true ) || ! is_string( $ort ) || '' === $ort ) {
+				return new WP_Error( 'http ' . $code );
+			}
+			$sicher = 'https' === wp_parse_url( $url, PHP_URL_SCHEME );
+			$url    = WP_Http::make_absolute_url( $ort, $url );
+			if ( ! self::eigener_host( $url ) || ( $sicher && 'https' !== strtolower( (string) wp_parse_url( $url, PHP_URL_SCHEME ) ) ) ) {
+				return new WP_Error( 'umleitung' );
+			}
+		}
+		return new WP_Error( 'umleitung' );
+	}
+
+	/**
+	 * Gehört eine Adresse zur eigenen Website? Mit und ohne www, http und https.
+	 *
+	 * @param string $url Adresse.
+	 * @return bool
+	 */
+	protected static function eigener_host( $url ) {
+		$teile = array();
+		foreach ( array( home_url( '/' ), $url ) as $u ) {
+			$p = wp_parse_url( $u );
+			if ( ! is_array( $p ) || empty( $p['host'] ) || empty( $p['scheme'] ) || ! in_array( strtolower( $p['scheme'] ), array( 'http', 'https' ), true ) || isset( $p['user'] ) || isset( $p['pass'] ) ) {
+				return false;
+			}
+			$port    = isset( $p['port'] ) ? (int) $p['port'] : 0;
+			$teile[] = preg_replace( '/^www\./', '', strtolower( $p['host'] ) ) . ':' . ( in_array( $port, array( 0, 80, 443 ), true ) ? '' : $port );
+		}
+		return $teile[0] === $teile[1];
+	}
+
+	/**
 	 * Links zum Widerruf in einem HTML zählen und das Ziel in der Fußzeile suchen.
 	 *
 	 * @param string $html Seite.
-	 * @return array anzahl (null: HTML nicht lesbar), ziel (null: kein Ziel eingetragen oder kein einfacher #id-Selektor).
+	 * @return array anzahl (alle, null: HTML nicht lesbar), auto (automatischer Link dabei), fuss (selbst
+	 *               gesetzte in einem footer-Element), ziel (null: kein Ziel eingetragen oder kein einfacher #id-Selektor).
 	 */
 	public static function zaehlen( $html ) {
+		$unklar = array(
+			'anzahl' => null,
+			'auto'   => false,
+			'fuss'   => 0,
+			'ziel'   => null,
+			'grund'  => 'html',
+		);
 		$html = preg_replace( array( '/<!--.*?-->/s', '#<(script|style|template|noscript)\b.*?</\1>#is' ), '', $html );
-		if ( null === $html ) {
-			return array(
-				'anzahl' => null,
-				'ziel'   => null,
-				'grund'  => 'html',
-			);
+		if ( null === $html || false === preg_match_all( '#<footer\b.*?</footer>#is', $html, $fuss ) ) {
+			return $unklar;
 		}
-		$n = 0;
-		if ( preg_match_all( '#<a\b([^>]*)>(.*?)</a>#is', $html, $m, PREG_SET_ORDER ) ) {
-			foreach ( $m as $a ) {
-				if ( preg_match( '/\bhref=(?:"([^"]*)"|\'([^\']*)\')/i', $a[1], $h ) && self::ist_widerruf( '' !== $h[1] ? $h[1] : ( isset( $h[2] ) ? $h[2] : '' ), $a[2] ) ) {
-					++$n;
-				}
-			}
+		$alle = self::links( $html );
+		$da   = self::links( implode( "\n", $fuss[0] ) );
+		if ( null === $alle || null === $da ) {
+			return $unklar;
 		}
 		$ziel = null;
 		if ( preg_match( '/^#([A-Za-z][\w-]*)$/D', trim( (string) FFWB_Settings::get( 'fuss_ziel' ) ), $z ) ) {
 			$ziel = (bool) preg_match( '/\bid=["\']?' . preg_quote( $z[1], '/' ) . '["\'\s>]/', $html );
 		}
 		return array(
-			'anzahl' => $n,
+			'anzahl' => $alle[0],
+			'auto'   => $alle[1],
+			'fuss'   => $da[0] - ( $da[1] ? 1 : 0 ),
 			'ziel'   => $ziel,
 		);
+	}
+
+	/**
+	 * Links zum Widerruf in einem Stück HTML.
+	 *
+	 * @param string $html HTML.
+	 * @return array|null Anzahl und ob der automatische dabei ist. Null: PHP konnte das HTML nicht durchsuchen.
+	 */
+	protected static function links( $html ) {
+		$n    = 0;
+		$auto = false;
+		if ( false === preg_match_all( '#<a\b([^>]*)>(.*?)</a>#is', $html, $m, PREG_SET_ORDER ) ) {
+			return null;
+		}
+		foreach ( $m as $a ) {
+			if ( preg_match( '/\bhref=(?:"([^"]*)"|\'([^\']*)\')/i', $a[1], $h ) && self::ist_widerruf( '' !== $h[1] ? $h[1] : ( isset( $h[2] ) ? $h[2] : '' ), $a[2] ) ) {
+				++$n;
+				$auto = $auto || false !== strpos( $a[1], 'ffwb-fuss-link' );
+			}
+		}
+		return array( $n, $auto );
 	}
 }

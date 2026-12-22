@@ -2,9 +2,9 @@
 /**
  * Aufräumen beim Löschen des Plugins.
  *
- * Entfernt Einstellungen, Zwischenspeicher und geplante Aufgaben. Die Tabelle mit den Einträgen
- * bleibt stehen, außer in den Einstellungen ist „Einträge beim Löschen entfernen“ angehakt:
- * Die Einträge sind der Nachweis der Widerrufe.
+ * Entfernt Einstellungen, Zwischenspeicher und geplante Aufgaben. Die Tabelle mit den Einträgen und
+ * die Menüpunkte mit der Adresse #ffwb-widerruf bleiben stehen, außer in den Einstellungen ist „Einträge
+ * beim Löschen entfernen“ angehakt: Die Einträge sind der Nachweis der Widerrufe.
  *
  * @package FinesFinestWiderrufsbutton
  */
@@ -33,6 +33,11 @@ function ffwb_uninstall_site() {
 	$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( 'ffwb_' ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 
 	if ( $tabelle_weg ) {
+		// Ohne Plugin führt ein Menüpunkt mit dieser Adresse nirgendwohin.
+		$punkte = $wpdb->get_col( $wpdb->prepare( "SELECT p.ID FROM {$wpdb->posts} p INNER JOIN {$wpdb->postmeta} m ON m.post_id = p.ID WHERE p.post_type = 'nav_menu_item' AND m.meta_key = '_menu_item_url' AND m.meta_value LIKE %s", '%' . $wpdb->esc_like( '#ffwb-widerruf' ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		foreach ( $punkte as $punkt ) {
+			wp_delete_post( (int) $punkt, true );
+		}
 		$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}ffwb_eintraege" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.DirectDatabaseQuery.SchemaChange
 	}
 	wp_cache_flush();

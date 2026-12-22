@@ -2,24 +2,64 @@
  * Fines Finest Widerrufsbutton: Link „Vertrag widerrufen“ in die Fußzeile neben das Impressum setzen
  * und dessen Aussehen übernehmen. Ohne Skript bleibt der Link unter der Fußzeile stehen.
  *
- * Es soll genau ein Link zu sehen sein: Steht schon ein selbst gesetzter Link da (Block, Shortcode,
- * Menüpunkt), bleibt der automatische weg. Ist der selbst gesetzte nicht zu sehen, springt er ein.
+ * In der Fußzeile soll genau ein Link zu sehen sein: Steht dort ein selbst gesetzter (Block, Shortcode,
+ * Menüpunkt) und ist er zu sehen, tritt der automatische zurück. Links im Text, im Kopf und im
+ * Hauptmenü fasst das Skript nie an.
  */
 ( function () {
 	'use strict';
+
+	// Ist das Element wirklich zu sehen? Nicht ausgeblendet, nicht aus dem Bild geschoben (Handymenüs
+	// stecken oft per transform neben der Seite), nicht in einem zugeklappten Bereich.
 	function sichtbar( el ) {
-		return el.getClientRects().length > 0 && 'hidden' !== window.getComputedStyle( el ).visibility;
+		var r = [].filter.call( el.getClientRects(), function ( x ) {
+			return x.width > 1 && x.height > 1;
+		} )[ 0 ];
+		if ( ! r || 'visible' !== window.getComputedStyle( el ).visibility ) {
+			return false;
+		}
+		var k = { l: r.left, r: r.right, o: r.top, u: r.bottom };
+		var fest = false;
+		for ( var e = el; e && e !== document.body && e !== document.documentElement; e = e.parentElement ) {
+			var c = window.getComputedStyle( e );
+			if ( 0 === parseFloat( c.opacity ) ) {
+				return false;
+			}
+			fest = fest || 'fixed' === c.position;
+			if ( e !== el && 'inline' !== c.display ) {
+				var b = e.getBoundingClientRect();
+				if ( /hidden|clip/.test( c.overflowX ) ) {
+					k.l = Math.max( k.l, b.left );
+					k.r = Math.min( k.r, b.right );
+				}
+				if ( /hidden|clip/.test( c.overflowY ) ) {
+					k.o = Math.max( k.o, b.top );
+					k.u = Math.min( k.u, b.bottom );
+				}
+			}
+		}
+		if ( k.r - k.l < 2 || k.u - k.o < 2 ) {
+			return false;
+		}
+		var breite = document.documentElement.clientWidth;
+		if ( fest ) {
+			return k.r > 0 && k.l < breite && k.u > 0 && k.o < window.innerHeight;
+		}
+		return k.r + window.pageXOffset > 0 && k.l + window.pageXOffset < breite && k.u + window.pageYOffset > 0;
 	}
-	function imFuss( el, ziel ) {
-		return !! el.closest( 'footer, [role="contentinfo"]' ) || !! ( ziel && ziel.contains( el ) );
-	}
+
 	function adresse( url ) {
 		return String( url ).replace( /#.*$/, '' ).replace( /^https?:/i, '' ).replace( /\/$/, '' ).toLowerCase();
 	}
+
 	function start() {
 		var cfg = window.ffwbFuss || {};
-		var vorrat = document.getElementById( 'ffwb-fuss-ersatz' );
 		var box = document.getElementById( 'ffwb-fuss' );
+		var a = document.getElementById( 'ffwb-fuss-link' );
+		if ( ! box || ! a ) {
+			return;
+		}
+		var stil = a.getAttribute( 'style' ) || '';
 		var ziel = null;
 		if ( cfg.ziel ) {
 			try {
@@ -28,64 +68,119 @@
 				ziel = null;
 			}
 		}
-		// Selbst gesetzte Links. Sind mehrere zugleich zu sehen, bleibt der in der Fußzeile.
-		var da = [].filter.call( document.querySelectorAll( 'a.ffwb-link, .ffwb-link-menue > a' ), sichtbar );
-		if ( da.length > 1 ) {
-			var bleibt = da.filter( function ( el ) {
-				return imFuss( el, ziel );
-			} ).pop() || da[ da.length - 1 ];
-			da.forEach( function ( el ) {
-				if ( el !== bleibt ) {
-					( el.closest( '.ffwb-link-block, .ffwb-link-menue, .wp-block-navigation-item' ) || el ).style.display = 'none';
+
+		// Fußzeile der Website. Die Fußzeile eines einzelnen Beitrags zählt nicht.
+		function imFuss( el ) {
+			if ( ziel && ziel.contains( el ) ) {
+				return true;
+			}
+			var f = el.closest( 'footer, [role="contentinfo"], #colophon, #footer, .site-footer' );
+			return !! f && ! f.closest( 'article, blockquote, header' );
+		}
+
+		// Selbst gesetzte Links in der Fußzeile, auch normale Links zur selben Seite, etwa aus einem Menü.
+		function eigene() {
+			return [].filter.call( document.querySelectorAll( 'a[href]' ), function ( el ) {
+				return el !== a && imFuss( el ) && adresse( el.href ) === adresse( a.href ) && ( el.matches( '.ffwb-link, .ffwb-link-menue > a' ) || /vertrag\s+widerrufen/i.test( el.textContent ) );
+			} );
+		}
+
+		var verborgen = [];
+		function verbergen( el ) {
+			verborgen.push( [ el, el.getAttribute( 'style' ) ] );
+			el.style.setProperty( 'display', 'none', 'important' );
+		}
+		function huelle( el ) {
+			var h = el.closest( '.ffwb-link-block, .ffwb-link-menue, .wp-block-navigation-item, li' );
+			return h && 1 === h.querySelectorAll( 'a' ).length ? h : el;
+		}
+		function gross( el ) {
+			el.style.fontWeight = '700';
+			el.style.display = 'inline-flex';
+			el.style.alignItems = 'center';
+			el.style.minHeight = '44px';
+		}
+
+		// Automatischen Link neben das Impressum setzen. Ist er dort nicht zu sehen, bleibt er unter der Fußzeile.
+		function setzen() {
+			var ort = ziel;
+			if ( ! ort || ! ort.getClientRects().length ) {
+				var imp = [].filter.call( document.querySelectorAll( 'a[href*="impressum"]' ), function ( el ) {
+					return imFuss( el ) && sichtbar( el );
+				} )[ 0 ];
+				ort = imp ? imp.parentNode : null;
+			}
+			if ( ort ) {
+				var v = ort.querySelector( 'a:not(#ffwb-fuss-link)' );
+				if ( v ) {
+					a.className = v.className;
+					a.removeAttribute( 'style' );
+					var c = window.getComputedStyle( v );
+					[ 'color', 'fontSize', 'fontWeight', 'fontFamily', 'textDecoration', 'letterSpacing', 'lineHeight' ].forEach( function ( k ) {
+						a.style[ k ] = c[ k ];
+					} );
+				}
+				if ( cfg.fett ) {
+					gross( a );
+				}
+				if ( a.parentNode !== ort ) {
+					ort.appendChild( a );
+				}
+				if ( /flex/.test( window.getComputedStyle( ort ).display ) ) {
+					// Der Link ist ein zusätzliches Element: umbrechen statt aus der Zeile laufen.
+					ort.style.flexWrap = 'wrap';
+					ort.style.rowGap = '4px';
+				}
+				if ( sichtbar( a ) ) {
+					verbergen( box );
+					return;
+				}
+			}
+			a.className = '';
+			a.setAttribute( 'style', stil );
+			if ( a.parentNode !== box ) {
+				box.appendChild( a );
+			}
+		}
+
+		function ordnen() {
+			if ( document.activeElement === a ) {
+				// Umhängen nähme dem Link den Fokus der Tastatur.
+				return;
+			}
+			verborgen.reverse().forEach( function ( x ) {
+				if ( null === x[ 1 ] ) {
+					x[ 0 ].removeAttribute( 'style' );
+				} else {
+					x[ 0 ].setAttribute( 'style', x[ 1 ] );
 				}
 			} );
-		}
-		if ( ! da.length && vorrat && vorrat.content ) {
-			vorrat.parentNode.insertBefore( vorrat.content.cloneNode( true ), vorrat );
-			box = document.getElementById( 'ffwb-fuss' );
-		}
-		var a = document.getElementById( 'ffwb-fuss-link' );
-		if ( box && a && ! da.length ) {
-			// Ein normaler Link zur selben Seite in der Fußzeile, etwa aus einem Menü.
-			da = [].filter.call( document.querySelectorAll( 'a[href]' ), function ( el ) {
-				return el !== a && imFuss( el, ziel ) && adresse( el.href ) === adresse( a.href ) && /vertrag\s+widerrufen/i.test( el.textContent ) && sichtbar( el );
-			} );
-		}
-		if ( da.length ) {
-			if ( box ) {
-				box.parentNode.removeChild( box );
+			verborgen = [];
+			var da = eigene().filter( sichtbar );
+			if ( ! da.length ) {
+				setzen();
+				return;
 			}
-			return;
-		}
-		if ( ! ziel ) {
-			var imp = document.querySelector( 'footer a[href*="impressum"], [role="contentinfo"] a[href*="impressum"]' );
-			ziel = imp ? imp.parentNode : null;
-		}
-		if ( ! box || ! a || ! ziel ) {
-			return;
-		}
-		var v = ziel.querySelector( 'a:not(#ffwb-fuss-link)' );
-		if ( v ) {
-			a.className = v.className;
-			a.removeAttribute( 'style' );
-			var c = window.getComputedStyle( v );
-			[ 'color', 'fontSize', 'fontWeight', 'fontFamily', 'textDecoration', 'letterSpacing', 'lineHeight' ].forEach( function ( k ) {
-				a.style[ k ] = c[ k ];
+			verbergen( a );
+			verbergen( box );
+			da.slice( 1 ).forEach( function ( el ) {
+				verbergen( huelle( el ) );
 			} );
+			if ( cfg.fett ) {
+				gross( da[ 0 ] );
+			}
 		}
-		if ( cfg.fett ) {
-			a.style.fontWeight = '700';
-			a.style.display = 'inline-flex';
-			a.style.alignItems = 'center';
-			a.style.minHeight = '44px';
+
+		var warten = 0;
+		function spaeter() {
+			window.clearTimeout( warten );
+			warten = window.setTimeout( ordnen, 200 );
 		}
-		ziel.appendChild( a );
-		if ( /flex/.test( window.getComputedStyle( ziel ).display ) ) {
-			// Der Link ist ein zusätzliches Element: umbrechen statt aus der Zeile laufen.
-			ziel.style.flexWrap = 'wrap';
-			ziel.style.rowGap = '4px';
-		}
-		box.parentNode.removeChild( box );
+		ordnen();
+		window.addEventListener( 'load', spaeter );
+		window.addEventListener( 'resize', spaeter );
+		// Manche Themes blenden die Fußzeile erst beim Scrollen ein.
+		window.addEventListener( 'scroll', spaeter, { passive: true } );
 	}
 	if ( 'loading' === document.readyState ) {
 		document.addEventListener( 'DOMContentLoaded', start );

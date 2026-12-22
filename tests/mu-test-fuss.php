@@ -51,13 +51,13 @@ add_action(
 		$inhalt = '<p>Inhalt</p>';
 		switch ( $fall ) {
 			case 'oxygen':
-				$fuss = '<div id="div_block-328-20" style="display:flex;gap:20px;width:200px">' . $imp . '</div>';
+				$fuss = '<div id="div_block-12-34" style="display:flex;gap:20px;width:200px">' . $imp . '</div>';
 				break;
 			case 'shortcode':
 				$fuss = '<footer>' . $imp . do_shortcode( $sc ) . '</footer>';
 				break;
 			case 'oxygen-shortcode':
-				$fuss = '<div id="div_block-328-20" style="display:flex;gap:20px">' . $imp . do_shortcode( $sc ) . '</div>';
+				$fuss = '<div id="div_block-12-34" style="display:flex;gap:20px">' . $imp . do_shortcode( $sc ) . '</div>';
 				break;
 			case 'block':
 				$fuss = '<footer>' . $imp . do_blocks( '<!-- wp:fines-finest/widerrufslink /-->' ) . '</footer>';
@@ -81,6 +81,33 @@ add_action(
 			case 'doppelt':
 				$inhalt = do_shortcode( $sc );
 				$fuss   = '<footer>' . $imp . do_blocks( '<!-- wp:fines-finest/widerrufslink /-->' ) . '</footer>';
+				break;
+			case 'text-kopf':
+				// Links im Text, im Kopf und im Hauptmenü, keiner in der Fußzeile.
+				$kopf   = '<header>' . do_shortcode( $sc ) . '<nav>' . $menue( '#ffwb-widerruf', 'primary' ) . '</nav></header>';
+				$inhalt = '<p>' . do_shortcode( $sc ) . '</p><p><a class="im-text" href="' . esc_url( $link ) . '">Vertrag widerrufen</a></p>';
+				break;
+			case 'fuss-doppelt':
+				$fuss = '<footer>' . $imp . do_shortcode( $sc ) . do_blocks( '<!-- wp:fines-finest/widerrufslink /-->' ) . $menue( '#ffwb-widerruf', 'footer' ) . '</footer>';
+				break;
+			case 'schiebemenue':
+				// Handymenü neben dem Bild. Das Theme nutzt dort dasselbe Menü wie in der Fußzeile.
+				$kopf = '<style>body{overflow-x:hidden}.schieber{position:fixed;top:0;left:0;width:280px;height:100%;transform:translateX(-100%)}</style><div class="schieber">' . $menue( '#ffwb-widerruf', 'footer' ) . '</div>';
+				break;
+			case 'schiebemenue-fuss':
+				$kopf = '<style>body{overflow-x:hidden}.schieber{position:fixed;top:0;left:0;width:280px;height:100%;transform:translateX(-100%)}</style>';
+				$fuss = '<footer>' . $imp . '<div class="schieber">' . $menue( '#ffwb-widerruf', 'footer' ) . '</div></footer>';
+				break;
+			case 'zugeklappt':
+				$fuss = '<footer>' . $imp . '<div style="height:0;overflow:hidden">' . do_shortcode( $sc ) . '</div></footer>';
+				break;
+			case 'einblenden-auto':
+				$inhalt = '<div style="height:3000px">Lang</div><script>addEventListener("scroll",function(){document.querySelector("footer").style.opacity=1;});</script>';
+				$fuss   = '<footer style="opacity:0">' . $imp . '</footer>';
+				break;
+			case 'einblenden':
+				$inhalt = '<div style="height:3000px">Lang</div><script>addEventListener("scroll",function(){document.querySelector(".spaet").style.opacity=1;});</script>';
+				$fuss   = '<footer>' . $imp . '<div class="spaet" style="opacity:0">' . do_shortcode( $sc ) . '</div></footer>';
 				break;
 			case 'versteckt':
 				$fuss = '<footer>' . $imp . '<div style="display:none">' . do_shortcode( $sc ) . '</div></footer>';
