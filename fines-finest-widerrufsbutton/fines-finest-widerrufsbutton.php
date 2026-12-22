@@ -3,7 +3,7 @@
  * Plugin Name:       Fines Finest Widerrufsbutton
  * Plugin URI:        https://github.com/FinesFinest/fines-finest-widerrufsbutton
  * Description:       Withdrawal button "Vertrag widerrufen" for German websites (§ 356a BGB): two-step form, instant confirmation email, footer link, entries and status.
- * Version:           1.0.0
+ * Version:           1.1.0
  * Requires at least: 6.8
  * Requires PHP:      7.4
  * Author:            Fines Finest
@@ -21,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'FFWB_VERSION', '1.0.0' );
+define( 'FFWB_VERSION', '1.1.0' );
 define( 'FFWB_DB_VERSION', 1 );
 define( 'FFWB_FILE', __FILE__ );
 define( 'FFWB_DIR', plugin_dir_path( __FILE__ ) );

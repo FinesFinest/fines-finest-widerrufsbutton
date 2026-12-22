@@ -4,7 +4,7 @@ Tags: withdrawal, widerruf, germany, consumer law, form
 Requires at least: 6.8
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 1.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -17,10 +17,12 @@ German law (§ 356a BGB) requires online shops and service providers to offer a 
 * Built-in two-step form (block and shortcode `[fines_finest_widerrufsbutton]`). Works with and without JavaScript.
 * Optional: use an existing Fluent Forms form instead.
 * Instant confirmation email with date and time (German time), copy to your mailbox.
-* Link "Vertrag widerrufen" in the footer of every page, visible as soon as everything is set up.
+* Optional list of your offers: visitors choose the contract from a list or write their own text. A link such as `?vertrag=coaching` selects the offer for them.
+* Link "Vertrag widerrufen" in the footer of every page, visible as soon as everything is set up. You can also place it yourself as a block, with the shortcode `[fines_finest_widerrufslink]` or as a menu item. The automatic link then steps back.
 * Entries list with spam filter and CSV export, export and erase tools for personal data requests.
 * Protection against misuse without captcha: hidden trap field, minimum time and limits per connection, address and in total.
-* Status page: page published, form active, email sending, footer link, last withdrawal, open entries.
+* Status page: page published, form active, email sending, footer link (also checked on the homepage as visitors get it), last withdrawal, open entries.
+* Interfaces for add-ons: actions and filters for new withdrawals, offers, status lines and reply templates. An error in an add-on never stops a withdrawal.
 * A one-click setup creates the page as a draft.
 * Legal texts and review: every text block with version and checksum, review package for your law firm (HTML for printing, JSON), result entered by hand, clear notice when a checked text changes. Optional public review note below the form.
 
@@ -51,7 +53,18 @@ No, not by itself. Today you download the review package and pass it on yourself
 
 Settings are removed. Entries stay in the database as proof of withdrawals, unless you tick "Delete entries when the plugin is deleted" in the settings.
 
+= The footer link does not show up. What can I do? =
+
+Open the Status tab. It says whether the link is on your homepage the way visitors get it. Often an old copy in the cache is the reason. If your theme has no place for the automatic link, use the block "Withdrawal link", the shortcode `[fines_finest_widerrufslink]` or the menu item under Appearance, Menus.
+
 == Changelog ==
+
+= 1.1.0 =
+* New: list of offers in the settings. The field "Vertrag" becomes a selection with "Anderes" for free text, in the built-in form (also without JavaScript) and in Fluent Forms. Links with `?vertrag=` preselect an offer, unknown values are ignored.
+* New: footer link as a block, shortcode `[fines_finest_widerrufslink]` and menu item. Only one link is visible at a time.
+* New: the status page checks whether the link is on the homepage the way visitors get it.
+* New: earlier versions of the WPCode snippet are recognized. The plugin stays quiet until the snippet is off and names the settings that are still missing.
+* New: interfaces for add-ons (`ffwb_geladen`, `ffwb_angebote`, `ffwb_status_pruefungen`, `ffwb_eintrag_detail`, `ffwb_eintrag_geloescht`). Errors in add-ons are caught and shown in the status, withdrawals are still stored and confirmed.
 
 = 1.0.0 =
 * First release: built-in two-step form with and without JavaScript, optional Fluent Forms, confirmation email, footer link, entries with CSV export, privacy tools, status page, setup button, takeover from the WPCode snippet, updates via GitHub.

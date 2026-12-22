@@ -30,17 +30,16 @@ jobs:
           echo "php -l ohne Fehler"
 
   plugin-check:
-    name: Plugin Check (ohne GitHub-Updater)
+    name: Plugin Check (Verzeichnis-Fassung)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Fassung ohne Updater bauen
         run: |
           # Der GitHub-Updater ist fuer das Verzeichnis nicht erlaubt und meldet dort Fehler mit Absicht.
+          bash bin/build-zip.sh --wporg
           rm -rf build && mkdir -p build
-          cp -r fines-finest-widerrufsbutton build/
-          rm build/fines-finest-widerrufsbutton/includes/class-ffwb-updater.php
-          sed -i '/^ \* Update URI:/d' build/fines-finest-widerrufsbutton/fines-finest-widerrufsbutton.php
+          unzip -q dist/fines-finest-widerrufsbutton-*-wporg.zip -d build
       - uses: wordpress/plugin-check-action@10857da14b6c2246d15402b3e69f777edcf8c12e # v1
         with:
           build-dir: build/fines-finest-widerrufsbutton
