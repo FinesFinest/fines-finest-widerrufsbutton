@@ -91,6 +91,7 @@ const wahl = ( page ) => page.inputValue( S.wahl );
 			await r.fetch();
 			await r.abort();
 		}, true ],
+		[ 'Netz sofort weg', ( r ) => r.abort(), true ],
 		[ 'Fehler 500 ohne lesbare Antwort', ( r ) => r.fulfill( { status: 500, contentType: 'text/html', body: '<h1>Kritischer Fehler</h1>' } ), true ],
 		// Nur beim eigenen Formular: Das Skript von Fluent Forms verschluckt sich an dieser Antwort.
 		...( E ? [ [ 'Fehler 500 als JSON', ( r ) => r.fulfill( { status: 500, contentType: 'application/json', body: '{"code":"internal_server_error","message":"x","data":{"status":500}}' } ), true ] ] : [] ),
@@ -120,12 +121,13 @@ const wahl = ( page ) => page.inputValue( S.wahl );
 		if ( unklar ) {
 			pruef( await page.locator( S.ab ).isVisible() && await page.locator( S.ab ).isEnabled(), 'A3 Knopf „Widerruf bestätigen“ steht bereit: ' + name );
 		}
-		if ( 1 === nr ) {
-			// Noch einmal klicken führt zum Ziel.
+		if ( nr <= 2 ) {
+			// Noch einmal klicken führt zum Ziel, auch gleich nach der Meldung.
 			await page.unrouteAll( { behavior: 'ignoreErrors' } );
 			await page.click( S.ab, { timeout: 5000 } ).catch( () => {} );
 			await page.waitForSelector( S.danke, { timeout: 15000 } ).catch( () => {} );
-			pruef( 1 === await page.locator( S.danke ).count(), 'A3 zweiter Klick: Danke-Meldung' );
+			pruef( 1 === await page.locator( S.danke ).count(), 'A3 zweiter Klick: Danke-Meldung, ' + name );
+			pruef( 0 === await page.locator( S.kasten ).filter( { visible: true } ).count(), 'A3 zweiter Klick: Fehlermeldung ist weg, ' + name );
 		}
 		await page.context().close();
 	}

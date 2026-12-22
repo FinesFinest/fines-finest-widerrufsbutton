@@ -342,6 +342,11 @@
 				return;
 			}
 			gesendet = false;
+			// Fluent Forms verschluckt nach jedem Absenden 1,5 Sekunden lang weitere Klicks, ohne etwas zu
+			// sagen. Der Versuch ist vorbei, ein neuer Klick auf „Widerruf bestätigen“ muss sofort wirken.
+			if ( window.ff_sumitting_form ) {
+				window.ff_sumitting_form = false;
+			}
 			fehlschlag.textContent = ( unklar ? T.unklar : T.server ) + ' ';
 			var ml = document.createElement( 'a' );
 			ml.href = 'mailto:' + T.postfach;

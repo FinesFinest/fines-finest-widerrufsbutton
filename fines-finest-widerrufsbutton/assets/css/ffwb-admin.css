@@ -185,3 +185,8 @@
 .ffwb-admin .ffwb-kopieren-zeile {
 	margin: 6px 0 0;
 }
+
+/* Das Rot von WordPress 6.8 ist auf grauen Tabellenzeilen zu hell (4,4 statt 4,5 zu 1). */
+.ffwb-admin .button-link-delete {
+	color: #b32d2e;
+}
