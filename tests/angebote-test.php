@@ -44,7 +44,7 @@ function ffwb_at_mail( $an ) {
 }
 
 try {
-	$text = "Fruehling | Kurs Frühling #Start\r\n\nBeratung-1 | Beratung: Paket 3.0\nBeratung-2 | Beratung\n Mappe |  Mappe & \"Mehr\" ";
+	$text = "Fruehling | Kurs Frühling #Start\r\n\nBeratung-1 | Beratung Paket 3.0\nBeratung-2 | Beratung\n Mappe |  Mappe & \"Mehr\" ";
 
 	// ------------------------------------------------------------------ 1. Liste einlesen
 	$e = FFWB_Angebote::einlesen( $text );
@@ -56,12 +56,13 @@ try {
 	FFWB_Test::gleich( FFWB_Angebote::einlesen( 'Großes Paket' )['liste'], array( array( 'kennung' => sanitize_title( 'Großes Paket' ), 'name' => 'Großes Paket' ) ), 'Nur Name: Kennung entsteht daraus' );
 	FFWB_Test::gleich( FFWB_Angebote::einlesen( '' )['liste'], array(), 'Leer bleibt leer' );
 	foreach ( array(
-		"ok | Gut\nmit leer | X"             => 'angebote_kennung|2',
-		'_anderes | X'                       => 'angebote_kennung|1',
-		'<b> | X'                            => 'angebote_kennung|1',
+		"ok | Gut\nmit leer | X"             => '',
+		'_anderes | X'                       => '',
+		'<b> | X'                            => '',
 		"\n\nabc |  "                        => 'angebote_name|3',
-		'abc | ' . str_repeat( 'x', 101 )    => 'angebote_name|1',
-		"abc | Eins\nABC | Zwei"             => 'angebote_doppelt|2',
+		'abc | ' . str_repeat( 'x', 101 )    => 'angebote_lang|1',
+		"abc | Eins\nABC | Zwei"             => 'angebote_kennung_doppelt|2',
+		"abc | Eins\nzwei | Eins: Teil"      => 'angebote_anfang|2',
 		"abc | Eins\ndef | eins"             => 'angebote_doppelt|2',
 		implode( "\n", array_map( function ( $i ) { return "k$i | Name $i"; }, range( 1, 101 ) ) ) => 'angebote_viele|101',
 	) as $roh => $soll ) {
@@ -83,12 +84,12 @@ try {
 	// ------------------------------------------------------------------ 3. Einstellungen
 	$e = FFWB_Test::einrichten( array( 'angebote' => $text ) );
 	FFWB_Test::pruef( empty( $e['fehler']['angebote'] ), 'Einstellungen nehmen die Liste an' );
-	FFWB_Test::gleich( FFWB_Angebote::liste(), array( 'Fruehling' => 'Kurs Frühling #Start', 'Beratung-1' => 'Beratung: Paket 3.0', 'Beratung-2' => 'Beratung', 'Mappe' => 'Mappe & Mehr' ), 'Liste gespeichert' );
-	$e = FFWB_Settings::pruefen( array( 'angebote' => "a b | X" ) );
-	FFWB_Test::gleich( $e['fehler']['angebote'], 'angebote_kennung|1', 'Fehler kommt in den Einstellungen an' );
+	FFWB_Test::gleich( FFWB_Angebote::liste(), array( 'Fruehling' => 'Kurs Frühling #Start', 'Beratung-1' => 'Beratung Paket 3.0', 'Beratung-2' => 'Beratung', 'Mappe' => 'Mappe & Mehr' ), 'Liste gespeichert' );
+	$e = FFWB_Settings::pruefen( array( 'angebote' => "ab | X\nzwei | " ) );
+	FFWB_Test::gleich( $e['fehler']['angebote'], 'angebote_name|2', 'Fehler kommt in den Einstellungen an' );
 	$m = new ReflectionMethod( 'FFWB_Admin', 'fehler_text' );
 	$m->setAccessible( true );
-	FFWB_Test::pruef( false !== strpos( $m->invoke( null, 'angebote_kennung|7' ), '7' ), 'Fehlertext nennt die Zeile' );
+	FFWB_Test::pruef( false !== strpos( $m->invoke( null, 'angebote_name|7' ), '7' ), 'Fehlertext nennt die Zeile' );
 	wp_set_current_user( (int) get_users( array( 'role' => 'administrator', 'number' => 1, 'fields' => 'ID' ) )[0] );
 	require_once ABSPATH . 'wp-admin/includes/admin.php';
 	$_GET['tab'] = 'einstellungen';
@@ -126,11 +127,11 @@ try {
 	) as $f ) {
 		FFWB_Test::gleich( FFWB_Angebote::zusammen( $f[0], $f[1] ), $f[2], 'Zusammen: ' . wp_json_encode( $f ) );
 	}
-	FFWB_Test::gleich( FFWB_Angebote::zerlegen( 'Beratung: Paket 3.0' ), array( 'Beratung-1', '' ), 'Zerlegen: längster Name gewinnt' );
+	FFWB_Test::gleich( FFWB_Angebote::zerlegen( 'Beratung Paket 3.0' ), array( 'Beratung-1', '' ), 'Zerlegen: längster Name gewinnt' );
 	FFWB_Test::gleich( FFWB_Angebote::zerlegen( 'Beratung: Mai' ), array( 'Beratung-2', 'Mai' ), 'Zerlegen: Name und Zusatz' );
 	FFWB_Test::gleich( FFWB_Angebote::zerlegen( 'Kurs Herbst' ), array( '_anderes', 'Kurs Herbst' ), 'Zerlegen: Freitext' );
 	FFWB_Test::gleich( FFWB_Angebote::zerlegen( '' ), array( '', '' ), 'Zerlegen: leer' );
-	FFWB_Test::gleich( FFWB_Angebote::bereinigen( 'Beratung: Paket 3.0' ), 'Beratung: Paket 3.0', 'Bereinigen: Name bleibt' );
+	FFWB_Test::gleich( FFWB_Angebote::bereinigen( 'Beratung Paket 3.0' ), 'Beratung Paket 3.0', 'Bereinigen: Name bleibt' );
 	FFWB_Test::gleich( FFWB_Angebote::bereinigen( 'Kurs Frühling #Start: www.evil.com' ), 'Kurs Frühling #Start: www evil com', 'Bereinigen: Zusatz ohne Link' );
 	FFWB_Test::gleich( FFWB_Angebote::bereinigen( 'www.evil.com' ), 'www evil com', 'Bereinigen: Freitext ohne Link' );
 
@@ -138,7 +139,7 @@ try {
 	$faelle = array(
 		array( 'Fruehling', '', 'Kurs Frühling #Start' ),
 		array( 'fruehling', '', 'Kurs Frühling #Start' ),
-		array( 'Beratung-1', '', 'Beratung: Paket 3.0' ),
+		array( 'Beratung-1', '', 'Beratung Paket 3.0' ),
 		array( 'Mappe', '', 'Mappe & Mehr' ),
 		array( 'Fruehling', 'nur Teil 2', 'Kurs Frühling #Start: nur Teil 2' ),
 		array( '_anderes', 'Rechnung 17', 'Rechnung 17' ),
@@ -173,7 +174,7 @@ try {
 	// ------------------------------------------------------------------ 7. Weg ohne JavaScript
 	$basis = array( 'ffwb_schritt' => '1', 'ffwb_vorname' => 'Erika', 'ffwb_nachname' => 'Muster', 'ffwb_email' => 'nojs@beispiel-kundin.example', 'ffwb_datum' => '' );
 	$html  = ffwb_at_seite( $basis + array( 'ffwb_wahl' => 'Beratung-1', 'ffwb_vertrag' => '' ) );
-	FFWB_Test::pruef( (bool) preg_match( '/type="hidden"[^>]*name="ffwb_vertrag"[^>]*value="Beratung: Paket 3\.0"/', $html ), 'Ohne JS: Schritt 2 trägt den Namen' );
+	FFWB_Test::pruef( (bool) preg_match( '/type="hidden"[^>]*name="ffwb_vertrag"[^>]*value="Beratung Paket 3\.0"/', $html ), 'Ohne JS: Schritt 2 trägt den Namen' );
 	FFWB_Test::pruef( false === strpos( $html, 'name="ffwb_wahl"' ), 'Ohne JS: Schritt 2 ohne Auswahl' );
 	$html = ffwb_at_seite( $basis + array( 'ffwb_wahl' => '', 'ffwb_vertrag' => '' ) );
 	FFWB_Test::pruef( (bool) preg_match( '/<select[^>]+aria-invalid="true"/', $html ) && false !== strpos( $html, FFWB_Texte::formular()['f_wahl'] ), 'Ohne JS: Fehler an der Auswahl' );
@@ -199,7 +200,7 @@ try {
 	// ------------------------------------------------------------------ 9. Sie-Form
 	FFWB_Test::einrichten( array( 'angebote' => $text, 'ansprache' => 'sie' ) );
 	$html = ffwb_at_seite();
-	FFWB_Test::pruef( false !== strpos( $html, 'wählen Sie „Anderes“' ) && false !== strpos( $html, 'in Ihren Worten' ), 'Sie-Form' );
+	FFWB_Test::pruef( false !== strpos( $html, 'wählen Sie „Anderes oder ich weiß es nicht“' ) && false !== strpos( $html, 'in Ihren Worten' ), 'Sie-Form' );
 } catch ( \Throwable $t ) {
 	++FFWB_Test::$fehler;
 	echo 'AUSNAHME: ' . $t->getMessage() . ' in ' . $t->getFile() . ':' . $t->getLine() . "\n";

@@ -1316,7 +1316,8 @@ class FFWB_Admin {
 			);
 			echo '<textarea class="large-text" rows="14" readonly aria-label="' . esc_attr__( 'Confirmation text', 'fines-finest-widerrufsbutton' ) . '">' . esc_textarea( FFWB_Texte::bestaetigung_betreff() . "\n\n" . FFWB_Texte::bestaetigung_text( $d ) ) . '</textarea></div>';
 		}
-		$z['angebot'] = FFWB_Angebote::kennung( $z['vertrag'] );
+		$z['angebot']      = FFWB_Angebote::kennung( $z['vertrag'] );
+		$z['angebot_teil'] = FFWB_Angebote::teil( $z['vertrag'] );
 		FFWB_Hooks::sicher(
 			'ffwb_eintrag_detail',
 			function () use ( $z ) {

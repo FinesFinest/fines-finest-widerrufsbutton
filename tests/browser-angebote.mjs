@@ -81,13 +81,13 @@ async function axe( page, name ) {
 	await page.selectOption( S.wahl, 'Beratung' );
 	pruef( ! await page.locator( S.text ).isVisible(), 'Freitext wieder verborgen' );
 	await page.click( S.weiter );
-	pruef( 'Beratung: Paket 3.0' === ( await page.textContent( S.feld ) ).trim(), 'Zusammenfassung zeigt den Namen', await page.textContent( S.feld ) );
+	pruef( 'Beratung Paket 3.0' === ( await page.textContent( S.feld ) ).trim(), 'Zusammenfassung zeigt den Namen', await page.textContent( S.feld ) );
 	await page.waitForTimeout( 3200 );
 	const anfrage = page.waitForRequest( ( r ) => 'POST' === r.method() && /widerruf|admin-ajax/.test( r.url() ) );
 	await page.click( S.ab );
 	const post = decodeURIComponent( ( ( await anfrage ).postData() || '' ).replace( /\+/g, ' ' ) );
 	const klar = decodeURIComponent( post );
-	pruef( klar.includes( 'Beratung: Paket 3.0' ) && ! klar.includes( 'Rechnung 17' ), 'Gesendet wird der Name, nicht der alte Freitext' );
+	pruef( klar.includes( 'Beratung Paket 3.0' ) && ! klar.includes( 'Rechnung 17' ), 'Gesendet wird der Name, nicht der alte Freitext' );
 	await page.waitForSelector( S.danke, { timeout: 15000 } ).catch( () => {} );
 	pruef( 1 === await page.locator( S.danke ).count(), 'Danke-Meldung' );
 	await ctx.close();
@@ -161,7 +161,7 @@ if ( E ) {
 	const anfrage = p2.waitForRequest( ( r ) => 'POST' === r.method() && r.url().includes( 'admin-post' ) );
 	await p2.click( S.ab );
 	const daten = decodeURIComponent( ( ( await anfrage ).postData() || '' ).replace( /\+/g, ' ' ) );
-	pruef( daten.includes( 'ffwb_vertrag=Beratung: Paket 3.0' ), 'Rückfall ohne REST schickt den Namen' );
+	pruef( daten.includes( 'ffwb_vertrag=Beratung Paket 3.0' ), 'Rückfall ohne REST schickt den Namen' );
 	await p2.waitForSelector( S.danke, { timeout: 15000 } );
 	pruef( ( await p2.textContent( S.danke ) ).includes( 'wahlrest-' + stempel ), 'Rückfall ohne REST: Danke' );
 	await c2.close();

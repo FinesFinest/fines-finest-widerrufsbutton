@@ -57,7 +57,7 @@ try {
 	FFWB_Test::gleich( count( $da ), 1, 'Aktion läuft einmal' );
 	FFWB_Test::gleich( $da[0][1], 'eigen', 'Quelle eigen' );
 	FFWB_Test::gleich( $da[0][0]['angebot'], 'Kurs', 'Kennung des Angebots dabei' );
-	foreach ( array( 'id', 'eingang_gmt', 'status', 'quelle', 'vorname', 'nachname', 'email', 'vertrag', 'datum', 'bestaetigung', 'gebremst', 'angebot' ) as $k ) {
+	foreach ( array( 'id', 'eingang_gmt', 'status', 'quelle', 'vorname', 'nachname', 'email', 'vertrag', 'datum', 'bestaetigung', 'gebremst', 'angebot', 'angebot_teil' ) as $k ) {
 		FFWB_Test::pruef( array_key_exists( $k, $da[0][0] ), "eigen: Schlüssel $k" );
 	}
 
@@ -99,8 +99,8 @@ try {
 	$da    = array();
 	ffwb_ht_mit( 'ffwb_nach_widerruf', function ( $e, $q ) use ( &$da ) { $da[] = array( $e, $q ); }, function () use ( $daten ) { ffwb_ht_fluent( 900001, $daten ); } );
 	FFWB_Test::pruef( 1 === count( $da ) && 'fluent' === $da[0][1] && 900001 === $da[0][0]['fluent_entry_id'], 'Fluent: Aktion mit Nummer' );
-	FFWB_Test::gleich( $da[0][0]['angebot'], 'Kurs', 'Fluent: Kennung trotz Zusatz' );
-	foreach ( array( 'id', 'eingang_gmt', 'status', 'quelle', 'vorname', 'nachname', 'email', 'vertrag', 'datum', 'bestaetigung', 'gebremst', 'angebot' ) as $k ) {
+	FFWB_Test::gleich( array( $da[0][0]['angebot'], $da[0][0]['angebot_teil'] ), array( '', 'Kurs' ), 'Fluent: mit Zusatz nur angebot_teil' );
+	foreach ( array( 'id', 'eingang_gmt', 'status', 'quelle', 'vorname', 'nachname', 'email', 'vertrag', 'datum', 'bestaetigung', 'gebremst', 'angebot', 'angebot_teil' ) as $k ) {
 		FFWB_Test::pruef( array_key_exists( $k, $da[0][0] ), "fluent: Schlüssel $k" );
 	}
 	$vor = count( FFWB_Test::bestaetigungen() );

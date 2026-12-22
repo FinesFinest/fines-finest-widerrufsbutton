@@ -150,7 +150,8 @@ class FFWB_Fluent {
 				'bestaetigung'    => $erg['gesendet'] ? 1 : 0,
 				'gebremst'        => $erg['gebremst'],
 			);
-			$eintrag['angebot'] = FFWB_Angebote::kennung( $eintrag['vertrag'] );
+			$eintrag['angebot']      = FFWB_Angebote::kennung( $eintrag['vertrag'] );
+			$eintrag['angebot_teil'] = FFWB_Angebote::teil( $eintrag['vertrag'] );
 			FFWB_Hooks::still_ausfuehren(
 				'ffwb_nach_widerruf',
 				function () use ( $eintrag ) {
@@ -195,6 +196,7 @@ class FFWB_Fluent {
 			),
 			'mailform' => $t['f_mailform'],
 			'server'   => $t['f_server'],
+			'unklar'   => $t['f_unklar'],
 			'server2'  => $t['f_server2'],
 			'postfach' => $c['postfach'],
 			'weiter'   => $t['weiter'],

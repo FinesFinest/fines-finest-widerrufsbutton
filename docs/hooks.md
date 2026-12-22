@@ -20,7 +20,7 @@ add_action( 'ffwb_geladen', function ( $version ) {
 | Vorhaben | Andocken über |
 | --- | --- |
 | Newsletter-Dienst wie Brevo | `ffwb_nach_widerruf`, `ffwb_eintrag_geloescht`, `ffwb_status_pruefungen` |
-| Buchungs-Plugin | `ffwb_angebote`, `FFWB_Angebote::link()`, Schlüssel `angebot` in `ffwb_nach_widerruf` |
+| Buchungs-Plugin | `ffwb_angebote`, `FFWB_Angebote::link()`, Schlüssel `angebot` und `angebot_teil` in `ffwb_nach_widerruf` |
 | Antwortvorlagen | `ffwb_antwortvorlagen`, `ffwb_eintrag_detail`, `ffwb_admin_tabs` |
 | Selbsttest | `FFWB_Status::pruefungen( true )`, `ffwb_status_pruefungen` |
 | Übersicht für Agenturen | `FFWB_Status::bericht()` |
@@ -44,14 +44,24 @@ Läuft nach jedem echten Widerruf, egal aus welchem Formular. Der Eintrag ist da
 
 ```php
 add_action( 'ffwb_nach_widerruf', function ( $eintrag, $quelle ) {
-	// $quelle: 'eigen' oder 'fluent'
-	if ( '' === $eintrag['email'] ) {
-		return;
+	// Den Aufruf an den Dienst erst nach der Antwort an die Person erledigen. Nur Nummer und Quelle
+	// übergeben: Termine von WP-Cron stehen im Klartext in der Datenbank, dort gehört keine E-Mail-Adresse hin.
+	wp_schedule_single_event( time(), 'mein_addon_melden', array( $eintrag['id'], $quelle ) );
+}, 10, 2 );
+
+add_action( 'mein_addon_melden', function ( $id, $quelle ) {
+	$eintrag = FFWB_Eintraege::holen( $id );
+	if ( ! $eintrag ) {
+		return; // Inzwischen gelöscht, oder das Speichern ist gescheitert (id 0).
 	}
-	// Den Aufruf an den Dienst erst nach der Antwort an die Person erledigen.
-	wp_schedule_single_event( time(), 'mein_addon_melden', array( $eintrag['email'], $eintrag['angebot'] ) );
+	// 'eigen': Name, E-Mail und Vertrag stehen in $eintrag.
+	// 'fluent': Die Angaben liegen in Fluent Forms unter $eintrag['fluent_entry_id'].
 }, 10, 2 );
 ```
+
+**Die Angaben sind nicht geprüft.** Das Formular ist öffentlich, jede*r kann dort einen fremden Namen, eine fremde Adresse und jedes Angebot eintragen. Storniere, erstatte oder kündige deshalb nie automatisch, sondern leg den Fall einem Menschen vor.
+
+Auf dem Weg über Fluent Forms bekommt der Hook Name und E-Mail-Adresse, obwohl die Tabelle des Plugins sie dort nicht speichert. Speichert dein Add-on sie, gehört das in die Datenschutzerklärung, und das Löschen übernimmst du selbst (`ffwb_eintrag_geloescht`).
 
 `$eintrag` ist ein Array:
 
@@ -62,14 +72,15 @@ add_action( 'ffwb_nach_widerruf', function ( $eintrag, $quelle ) {
 | `status` | immer `eingang` |
 | `quelle` | `eigen` oder `fluent` |
 | `vorname`, `nachname`, `email`, `vertrag`, `datum` | Angaben der Person, bereinigt. Vor jeder Ausgabe trotzdem escapen |
-| `angebot` | Kennung aus der Liste der Angebote, leer bei freiem Text (seit 1.1.0) |
+| `angebot` | Kennung aus der Liste der Angebote, nur wenn die Angabe genau der Name des Angebots ist. Leer bei freiem Text und bei einem Teil (seit 1.1.0) |
+| `angebot_teil` | Kennung, wenn die Person das Angebot gewählt und etwas dazugeschrieben hat, zum Beispiel „Coaching: nur Modul 2“. `angebot` ist dann leer. Was genau sie widerruft, steht in `vertrag` (seit 1.1.0) |
 | `bestaetigung` | 1, wenn die Eingangsbestätigung rausging |
 | `gebremst` | leer, `ip`, `adresse` oder `gesamt`, wenn die Bremse gegriffen hat, `zeit`, wenn das Formular zu schnell oder ohne gültigen Zeitstempel kam, `zaehler`, wenn die Bremse nicht zählen konnte |
 | `fluent_entry_id` | nur bei Fluent: Nummer des Fluent-Eintrags |
 
 ### `ffwb_eintrag_detail`
 
-Läuft unter der Ansicht eines einzelnen Eintrags im Reiter Einträge. Wert: die Zeile aus der Tabelle, dazu `angebot`. Ausgabe direkt mit `echo`, selbst escapen. Bei `quelle` = `fluent` sind die Angaben zur Person leer, sie liegen in Fluent Forms unter `fluent_entry_id`.
+Läuft unter der Ansicht eines einzelnen Eintrags im Reiter Einträge. Wert: die Zeile aus der Tabelle, dazu `angebot` und `angebot_teil`. Ausgabe direkt mit `echo`, selbst escapen. Bei `quelle` = `fluent` sind die Angaben zur Person leer, sie liegen in Fluent Forms unter `fluent_entry_id`.
 
 ```php
 add_action( 'ffwb_eintrag_detail', function ( $eintrag ) {
@@ -132,7 +143,7 @@ add_filter( 'ffwb_angebote', function ( $angebote ) {
 } );
 ```
 
-Das Ergebnis wird geprüft wie die Eingabe in den Einstellungen: Kennung aus Buchstaben, Ziffern, Binde- und Unterstrich, keine doppelten, höchstens 100 Angebote. Ungültiges fällt weg. Der Filter läuft bei jedem Aufruf der Seite und beim Absenden, er muss schnell sein und jedes Mal dieselbe Liste liefern. Verschwindet ein Angebot, während jemand das Formular ausfüllt, zählt der Freitext und die Person kann trotzdem widerrufen.
+Jeder Eintrag braucht `kennung` und `name`. Die Kennung besteht aus Buchstaben ohne Umlaute, Ziffern, Binde- und Unterstrich, höchstens 60 Zeichen. Keine doppelten Kennungen oder Namen, höchstens 100 Angebote. Ein Name darf nicht mit einem anderen Namen und „: “ beginnen, so schreibt das Formular einen Teil auf. Einzelne ungültige Einträge fallen weg. Hat das Ergebnis die falsche Form oder ist kein Eintrag brauchbar, bleibt es bei der Liste aus den Einstellungen und der Status weist darauf hin. Eine leere Liste ist erlaubt, dann gilt das Freitextfeld. Der Filter läuft bei jedem Aufruf der Seite und beim Absenden, er muss schnell sein und jedes Mal dieselbe Liste liefern. Verschwindet ein Angebot, während jemand das Formular ausfüllt, zählt der Freitext und die Person kann trotzdem widerrufen.
 
 Den passenden Link liefert `FFWB_Angebote::link( 'coaching-paket' )`. Er ist leer, solange die Widerrufsseite nicht live ist. Vor der Ausgabe mit `esc_url()` behandeln.
 
@@ -168,7 +179,7 @@ Schlüssel ist der Slug in `admin.php?page=ffwb&tab=<slug>`. Einträge ohne `tit
 
 - `FFWB_Status::bericht( $abruf )`: Status als einfaches Array, gut für JSON (seit 1.1.0). Schlüssel: `schema` (1), `version`, `zeit`, `still`, `formular`, `probleme` (Schlüssel aller Prüfungen mit `ok` = `false`), `pruefungen` (je `ok` und `code`), `widerrufe` (Anzahl), `offen` (Fälle ohne Bestätigung), `letzter_eingang` (Zeitstempel). Ohne Angaben von Personen und ohne Texte aus Add-ons. Mit `$abruf` = `true` ruft das Plugin die Startseite ab und sucht den Link. Eine REST-Route dafür gibt es bewusst nicht, die Übersicht regelt den Zugang selbst.
 - `FFWB_Status::pruefungen( $abruf )`: dieselben Prüfungen mit allen Werten, auch mit Adressen. Nur fürs Backend.
-- `FFWB_Angebote::liste()`, `link( $kennung )`, `kennung( $vertrag )`: Angebote, Link mit Vorauswahl, Kennung zu einer gespeicherten Angabe.
+- `FFWB_Angebote::liste()`, `link( $kennung )`, `kennung( $vertrag )`, `teil( $vertrag )`: Angebote, Link mit Vorauswahl, Kennung zu einer gespeicherten Angabe (ganzes Angebot oder nur ein Teil).
 - `FFWB_Fuss::link()`: der Link „Vertrag widerrufen“ als HTML, wie im Block und im Shortcode `[fines_finest_widerrufslink]`. Der automatische Link tritt dann zurück.
 - `FFWB_Settings::all()`, `FFWB_Settings::get( $schluessel )`: alle Einstellungen aus der Option `ffwb_settings`, mit Standardwerten ergänzt. `FFWB_Settings::eingerichtet()` sagt, ob alles für den Versand da ist. Schreiben nur über `FFWB_Settings::pruefen()` und `FFWB_Settings::speichern()`.
 - `FFWB_Texte`: alle Texte für Besucher*innen und Mails, auf Deutsch, in du oder Sie und ich oder wir je nach Einstellung. `FFWB_Texte::t( $schluessel )` für einzelne Textbausteine, `FFWB_Texte::bestaetigung_text( $daten )` für den Text der Eingangsbestätigung.

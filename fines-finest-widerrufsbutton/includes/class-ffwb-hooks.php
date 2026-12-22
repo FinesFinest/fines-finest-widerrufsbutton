@@ -21,6 +21,11 @@ class FFWB_Hooks {
 	const FEHLER_OPTION = 'ffwb_hinweis_addon';
 
 	/**
+	 * Ort des Fehlers, wenn ein Filter die falsche Form geliefert hat.
+	 */
+	const FORM = 'form';
+
+	/**
 	 * Einen Hook aufrufen und Fehler darin abfangen.
 	 *
 	 * @param string   $name   Name des Hooks, für das Protokoll.
@@ -52,8 +57,9 @@ class FFWB_Hooks {
 		$ebene = ob_get_level();
 		ob_start();
 		self::sicher( $name, $aufruf );
-		while ( ob_get_level() > $ebene ) {
-			ob_end_clean();
+		// Einen Puffer, den das Add-on gegen Schließen gesperrt hat, bekommt niemand zu. Dann aufhören statt endlos laufen.
+		while ( ob_get_level() > $ebene && @ob_end_clean() ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,Generic.CodeAnalysis.EmptyStatement.DetectedWhile
+			continue;
 		}
 	}
 
@@ -67,6 +73,26 @@ class FFWB_Hooks {
 	 */
 	protected static function merken( $name, $t ) {
 		FFWB_Kern::log( 'Fehler in einem Add-on am Hook ' . $name . ': ' . get_class( $t ) . ' in ' . basename( $t->getFile() ) . ' Zeile ' . $t->getLine() );
+		self::speichern( $name, basename( $t->getFile() ) . ':' . $t->getLine() );
+	}
+
+	/**
+	 * Ein Filter hat etwas geliefert, mit dem das Plugin nichts anfangen kann. Es arbeitet mit seinem
+	 * eigenen Wert weiter, der Status weist darauf hin.
+	 *
+	 * @param string $name Hook.
+	 */
+	public static function falsche_form( $name ) {
+		self::speichern( $name, self::FORM );
+	}
+
+	/**
+	 * Fehler für den Status ablegen.
+	 *
+	 * @param string $name Hook.
+	 * @param string $ort  Datei und Zeile oder FORM.
+	 */
+	protected static function speichern( $name, $ort ) {
 		$alt = get_option( self::FEHLER_OPTION );
 		if ( is_array( $alt ) && isset( $alt['zeit'], $alt['hook'] ) && $alt['hook'] === $name && FFWB_Kern::now() - (int) $alt['zeit'] < HOUR_IN_SECONDS ) {
 			return;
@@ -75,7 +101,7 @@ class FFWB_Hooks {
 			self::FEHLER_OPTION,
 			array(
 				'hook' => $name,
-				'ort'  => basename( $t->getFile() ) . ':' . $t->getLine(),
+				'ort'  => $ort,
 				'zeit' => FFWB_Kern::now(),
 			),
 			false

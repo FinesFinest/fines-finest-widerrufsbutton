@@ -39,6 +39,7 @@
 		var ANDERES = '_anderes';
 		var vt = feld( 'vertrag' );
 		var wahl = null;
+		var freiLabel = null;
 		var frei = '';
 		function wahlName() {
 			var o = wahl && wahl.value && ANDERES !== wahl.value ? wahl.options[ wahl.selectedIndex ] : null;
@@ -47,11 +48,35 @@
 		function wahlSetzen() {
 			var an = ANDERES === wahl.value;
 			vt.style.display = an ? '' : 'none';
+			freiLabel.hidden = ! an;
 			vt.value = an ? frei : wahlName();
+		}
+		// Was die Person selbst gewählt hat, merkt sich der Verlauf des Browsers. So überschreibt der Link es
+		// auch nach „Zurück“ oder Neuladen nicht.
+		function zustand( mehr ) {
+			var s = {};
+			[ history.state, mehr ].forEach( function ( von ) {
+				if ( von && 'object' === typeof von ) {
+					Object.keys( von ).forEach( function ( k ) {
+						s[ k ] = von[ k ];
+					} );
+				}
+			} );
+			return s;
 		}
 		function wahlAusFeld() {
 			var text = vt.value.trim();
+			var eigene = history.state && 'object' === typeof history.state ? history.state.ffwWahl : undefined;
 			var i;
+			if ( 'string' === typeof eigene ) {
+				for ( i = 0; i < wahl.options.length; i++ ) {
+					if ( wahl.options[ i ].value === eigene ) {
+						wahl.selectedIndex = i;
+						frei = ANDERES === eigene ? text : frei;
+						return;
+					}
+				}
+			}
 			if ( text ) {
 				for ( i = 0; i < wahl.options.length; i++ ) {
 					if ( wahl.options[ i ].value && ANDERES !== wahl.options[ i ].value && wahl.options[ i ].text === text ) {
@@ -99,7 +124,13 @@
 				hilfe.id = hilfe.id || 'ffw-vertrag-hilfe';
 				wahl.setAttribute( 'aria-describedby', hilfe.id );
 			}
-			vt.setAttribute( 'aria-label', T.l_anderes );
+			vt.id = vt.id || 'ffw-vertrag-text';
+			freiLabel = document.createElement( 'label' );
+			freiLabel.className = 'ffw-anderes-label';
+			freiLabel.setAttribute( 'for', vt.id );
+			freiLabel.textContent = T.l_anderes;
+			vt.parentNode.insertBefore( freiLabel, vt );
+			vt.removeAttribute( 'aria-label' );
 			vt.style.marginTop = '8px';
 			wahlAusFeld();
 			wahlSetzen();
@@ -111,6 +142,9 @@
 				fehlerWeg( vt );
 				wahlSetzen();
 				fill();
+				try {
+					history.replaceState( zustand( { ffwWahl: wahl.value } ), '' );
+				} catch ( e ) {}
 			} );
 			// Der Browser stellt Eingaben nach „Zurück“ oder Neuladen erst spät wieder her.
 			window.addEventListener( 'pageshow', function () {
@@ -264,7 +298,7 @@
 			fill();
 			zeige( 2 );
 			try {
-				history.pushState( { ffw: 2 }, '' );
+				history.pushState( wahl ? zustand( { ffw: 2 } ) : { ffw: 2 }, '' );
 			} catch ( e ) {}
 		}
 		weiterKnopf.addEventListener( 'click', weiter );
@@ -301,18 +335,24 @@
 				fehlerWeg( e.target );
 			}
 		} );
-		function zurueckMitHinweis() {
+		// unklar: keine oder keine lesbare Antwort von Fluent Forms. Der Widerruf kann trotzdem gespeichert
+		// sein. Dann bleibt Schritt 2 offen, damit der Knopf „Widerruf bestätigen“ zu sehen ist.
+		function zurueckMitHinweis( unklar ) {
 			if ( ! gesendet || '2' !== f.getAttribute( 'data-ffw-schritt' ) ) {
 				return;
 			}
 			gesendet = false;
-			fehlschlag.textContent = T.server + ' ';
+			fehlschlag.textContent = ( unklar ? T.unklar : T.server ) + ' ';
 			var ml = document.createElement( 'a' );
 			ml.href = 'mailto:' + T.postfach;
 			ml.textContent = T.postfach;
 			fehlschlag.appendChild( ml );
 			fehlschlag.appendChild( document.createTextNode( '. ' + T.server2 ) );
 			an( fehlschlag, true );
+			if ( unklar ) {
+				scroll( fehlschlag );
+				return;
+			}
 			zeige( 1, true );
 			scroll( fehlschlag );
 			var x = f.querySelector( '[aria-invalid="true"]' );
@@ -321,8 +361,13 @@
 			}
 		}
 		if ( window.jQuery ) {
-			window.jQuery( f ).on( 'fluentform_submission_failed', function () {
-				setTimeout( zurueckMitHinweis, 50 );
+			window.jQuery( f ).on( 'fluentform_submission_failed', function ( e, daten ) {
+				var r = ( daten && daten.response ) || {};
+				var j = r.responseJSON;
+				var sicher = r.status >= 400 && r.status < 500 && !! j && !! ( j.errors || j.data );
+				setTimeout( function () {
+					zurueckMitHinweis( ! sicher );
+				}, 50 );
 			} );
 			window.jQuery( f ).on( 'fluentform_submission_success', function () {
 				setTimeout( function () {

@@ -69,29 +69,52 @@
 				feld( 'vertrag' ).removeAttribute( 'aria-required' );
 			}
 		}
-		// Link mit ?vertrag=Kennung. Der Server wählt schon vor. Das Skript hilft, wenn die Seite aus dem
-		// Cache kommt. Der Wert aus der Adresse wird nur verglichen, nie ausgegeben.
-		function linkWahl() {
-			var k = '';
-			try {
-				k = ( new URLSearchParams( window.location.search ).get( 'vertrag' ) || '' ).trim().toLowerCase();
-			} catch ( e ) {}
-			if ( wahl.getAttribute( 'data-ffwb-link' ) ) {
-				if ( ! k && wahl.options[ wahl.selectedIndex ] && wahl.options[ wahl.selectedIndex ].defaultSelected ) {
-					wahl.value = '';
-				}
-				return;
+		// Was die Person selbst gewählt hat, merkt sich der Verlauf des Browsers. So überschreibt der Link es
+		// auch nach „Zurück“ oder Neuladen nicht.
+		function zustand( mehr ) {
+			var s = {};
+			var alt = history.state;
+			if ( alt && 'object' === typeof alt ) {
+				Object.keys( alt ).forEach( function ( k ) {
+					s[ k ] = alt[ k ];
+				} );
 			}
-			if ( ! k || wahl.value || wert( 'vertrag' ) ) {
-				return;
-			}
-			[].some.call( wahl.options, function ( o, i ) {
-				if ( o.value && ANDERES !== o.value && o.value.toLowerCase() === k ) {
+			Object.keys( mehr ).forEach( function ( k ) {
+				s[ k ] = mehr[ k ];
+			} );
+			return s;
+		}
+		function setzen( k ) {
+			return [].some.call( wahl.options, function ( o, i ) {
+				if ( o.value.toLowerCase() === k.toLowerCase() ) {
 					wahl.selectedIndex = i;
 					return true;
 				}
 				return false;
 			} );
+		}
+		// Link mit ?vertrag=Kennung. Der Server wählt schon vor. Das Skript hilft, wenn die Seite aus dem
+		// Cache kommt, auch mit der Vorauswahl eines anderen Links. Der Wert aus der Adresse wird nur
+		// verglichen, nie ausgegeben.
+		function linkWahl() {
+			var eigene = history.state && 'object' === typeof history.state ? history.state.ffwbWahl : undefined;
+			if ( 'string' === typeof eigene && setzen( eigene ) ) {
+				return;
+			}
+			var k = '';
+			try {
+				k = ( new URLSearchParams( window.location.search ).get( 'vertrag' ) || '' ).trim().toLowerCase();
+			} catch ( e ) {}
+			if ( wahl.getAttribute( 'data-ffwb-link' ) ) {
+				// Vorauswahl vom Server. Steht etwas anderes da, hat es der Browser für die Person wiederhergestellt.
+				if ( ! wahl.options[ wahl.selectedIndex ] || ! wahl.options[ wahl.selectedIndex ].defaultSelected ) {
+					return;
+				}
+				wahl.value = '';
+			}
+			if ( k && ANDERES !== k && ! wahl.value && ! wert( 'vertrag' ) ) {
+				setzen( k );
+			}
 		}
 
 		function fehlerWeg( el ) {
@@ -141,10 +164,11 @@
 			kasten.hidden = false;
 		}
 
-		function kastenServer() {
+		// unklar: keine oder keine lesbare Antwort. Der Widerruf kann trotzdem gespeichert sein.
+		function kastenServer( unklar ) {
 			kasten.textContent = '';
 			var p = document.createElement( 'p' );
-			p.appendChild( document.createTextNode( ( T.f_server || '' ) + ' ' ) );
+			p.appendChild( document.createTextNode( ( ( unklar ? T.f_unklar : T.f_server ) || '' ) + ' ' ) );
 			var a = document.createElement( 'a' );
 			a.href = 'mailto:' + cfg.postfach;
 			a.textContent = cfg.postfach;
@@ -242,7 +266,7 @@
 			fuellen();
 			zeige( 2 );
 			try {
-				history.pushState( { ffwb: 2 }, '' );
+				history.pushState( zustand( { ffwb: 2 } ), '' );
 			} catch ( e ) {}
 		}
 
@@ -264,6 +288,9 @@
 				fehlerWeg( wahl );
 				fehlerWeg( feld( 'vertrag' ) );
 				anderesZeigen();
+				try {
+					history.replaceState( zustand( { ffwbWahl: wahl.value } ), '' );
+				} catch ( e ) {}
 			} );
 			// Der Browser stellt Eingaben nach „Zurück“ oder Neuladen erst spät wieder her.
 			window.addEventListener( 'pageshow', function () {
@@ -379,7 +406,10 @@
 					huelle.textContent = '';
 					huelle.appendChild( d );
 					try {
-						history.replaceState( null, '' );
+						// Ein altes ffwb_fehler in der Adresse würde beim Neuladen behaupten, es sei nichts angekommen.
+						var adresse = new URL( window.location.href );
+						adresse.searchParams.delete( 'ffwb_fehler' );
+						history.replaceState( null, '', adresse.href );
 					} catch ( e ) {}
 					scroll( d );
 					d.focus( { preventScroll: true } );
@@ -395,12 +425,12 @@
 					}
 					return;
 				}
-				kastenServer();
+				kastenServer( ! j || false !== j.ok );
 				scroll( kasten );
 				kasten.focus( { preventScroll: true } );
 			} ).catch( function () {
 				beschaeftigt( false );
-				kastenServer();
+				kastenServer( true );
 				scroll( kasten );
 				kasten.focus( { preventScroll: true } );
 			} );

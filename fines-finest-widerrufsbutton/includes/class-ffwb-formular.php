@@ -270,6 +270,10 @@ class FFWB_Formular {
 				$f[ $k ] = $t[ 'f_' . $k ];
 			}
 		}
+		// Nur Emojis oder Punkte: In der Bestätigung stünde kein Vertrag. Namen aus deiner Liste bleiben immer.
+		if ( ! isset( $f['vertrag'] ) && '' === FFWB_Angebote::kennung( $w['vertrag'] ) && ! preg_match( '/[\p{L}\p{N}]/u', FFWB_Angebote::bereinigen( $w['vertrag'] ) ) ) {
+			$f['vertrag'] = $t['f_vertrag'];
+		}
 		if ( isset( $f['vertrag'], $t['f_wahl'] ) ) {
 			$f['vertrag'] = FFWB_Angebote::ANDERES === $wahl ? $t['f_anderes'] : $t['f_wahl'];
 		}
@@ -282,10 +286,10 @@ class FFWB_Formular {
 				$f['email'] = $t['f_mailform'];
 			}
 		}
-		if ( ! isset( $f['vorname'] ) && '' === FFWB_Kern::name( $w['vorname'] ) ) {
+		if ( ! isset( $f['vorname'] ) && ! preg_match( '/\p{L}/u', FFWB_Kern::name( $w['vorname'] ) ) ) {
 			$f['vorname'] = $t['f_vorname'];
 		}
-		if ( ! isset( $f['nachname'] ) && '' === FFWB_Kern::name( $w['nachname'] ) ) {
+		if ( ! isset( $f['nachname'] ) && ! preg_match( '/\p{L}/u', FFWB_Kern::name( $w['nachname'] ) ) ) {
 			$f['nachname'] = $t['f_nachname'];
 		}
 		return $f;
@@ -464,7 +468,8 @@ class FFWB_Formular {
 					)
 				);
 			}
-			$eintrag['angebot'] = FFWB_Angebote::kennung( $eintrag['vertrag'] );
+			$eintrag['angebot']      = FFWB_Angebote::kennung( $eintrag['vertrag'] );
+			$eintrag['angebot_teil'] = FFWB_Angebote::teil( $eintrag['vertrag'] );
 			FFWB_Hooks::still_ausfuehren(
 				'ffwb_nach_widerruf',
 				function () use ( $eintrag ) {
@@ -735,6 +740,7 @@ class FFWB_Formular {
 				'f_felder'     => $t['f_felder'],
 				'f_server'     => $t['f_server'],
 				'f_server2'    => $t['f_server2'],
+				'f_unklar'     => $t['f_unklar'],
 				'keine_angabe' => $t['keine_angabe'],
 			),
 		);

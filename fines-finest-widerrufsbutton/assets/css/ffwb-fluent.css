@@ -63,6 +63,19 @@
 	border-left: 3px solid #9b2c2c;
 	padding: 12px 14px;
 	margin: 0 0 14px;
+	color: #3a1414;
+}
+.ffw-fehlschlag a {
+	color: inherit;
+	text-decoration: underline;
+}
+.ffw-anderes-label {
+	display: block;
+	font-weight: 600;
+	margin: 12px 0 0;
+}
+.ffw-anderes-label[hidden] {
+	display: none;
 }
 .ffw-feldfehler {
 	color: #9b2c2c;

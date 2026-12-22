@@ -41,7 +41,11 @@
 	border: 1px solid #6b7375;
 	border-radius: 4px;
 	background: #fff;
-	color: inherit;
+	color: #1f2a2c;
+}
+.ffwb-eingabe option {
+	background: #fff;
+	color: #1f2a2c;
 }
 .ffwb-auswahl {
 	max-width: 100%;

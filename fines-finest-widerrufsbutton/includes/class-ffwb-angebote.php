@@ -41,68 +41,136 @@ class FFWB_Angebote {
 	const PARAMETER = 'vertrag';
 
 	/**
-	 * Liste lesen: Text aus den Einstellungen („Kennung | Name“ je Zeile) oder gespeicherte Liste.
+	 * Liste lesen: Text aus den Einstellungen („Kennung | Name“ je Zeile, die Kennung ist freiwillig)
+	 * oder Liste mit kennung und name (gespeichert oder aus einem Add-on).
+	 *
+	 * Im Text macht das Plugin aus jeder Kennung eine gültige und bildet fehlende aus dem Namen. In einer
+	 * Liste müssen die Kennungen stimmen, weil das Add-on mit ihnen weiterarbeitet.
 	 * Ungültige Zeilen kommen nicht in die Liste und landen in fehler.
 	 *
 	 * @param mixed $v Text oder Liste mit kennung und name.
-	 * @return array liste (kennung, name), fehler (Code „grund|Zeile“ oder leer).
+	 * @return array liste (kennung, name), fehler (Codes „grund|Zeile“, mit Komma getrennt, oder leer),
+	 *               zeichen (Zeilen, in denen Zeichen wie < > " aus dem Namen weggefallen sind).
 	 */
 	public static function einlesen( $v ) {
+		$text   = is_string( $v );
 		$zeilen = array();
-		if ( is_string( $v ) ) {
+		if ( $text ) {
 			foreach ( preg_split( '/\r\n|\r|\n/', $v ) as $nr => $zeile ) {
-				if ( '' === trim( $zeile ) ) {
-					continue;
+				if ( '' !== trim( $zeile ) ) {
+					$teile             = explode( '|', $zeile, 2 );
+					$zeilen[ $nr + 1 ] = 1 === count( $teile ) ? array( '', $teile[0] ) : array( self::kennung_sauber( $teile[0] ), $teile[1] );
 				}
-				$teile = explode( '|', $zeile, 2 );
-				if ( 1 === count( $teile ) ) {
-					// Nur ein Name: Kennung daraus bilden, zum Beispiel „Coaching Paket“ wird coaching-paket.
-					$teile = array( substr( sanitize_title( $teile[0] ), 0, 60 ), $teile[0] );
-				}
-				$zeilen[ $nr + 1 ] = $teile;
 			}
 		} elseif ( is_array( $v ) ) {
 			$nr = 0;
 			foreach ( $v as $x ) {
 				++$nr;
 				if ( is_array( $x ) ) {
-					$zeilen[ $nr ] = array( isset( $x['kennung'] ) ? $x['kennung'] : '', isset( $x['name'] ) ? $x['name'] : '' );
+					$k             = isset( $x['kennung'] ) && is_scalar( $x['kennung'] ) ? trim( (string) $x['kennung'] ) : '';
+					$zeilen[ $nr ] = array( $k, isset( $x['name'] ) ? $x['name'] : '' );
 				}
 			}
 		}
 
-		$liste   = array();
-		$kennung = array();
-		$namen   = array();
-		$fehler  = '';
+		$gut       = array();
+		$kennungen = array();
+		$namen     = array();
+		$fehler    = array();
+		$zeichen   = array();
 		foreach ( $zeilen as $nr => $teile ) {
-			$k     = is_scalar( $teile[0] ) ? trim( (string) $teile[0] ) : '';
+			$k     = $teile[0];
 			$n     = self::name_sauber( $teile[1] );
-			$grund = '';
-			if ( ! preg_match( '/^[A-Za-z0-9][A-Za-z0-9_-]{0,59}$/D', $k ) ) {
-				$grund = 'angebote_kennung';
-			} elseif ( '' === $n || mb_strlen( $n ) > self::NAME_MAX ) {
-				$grund = 'angebote_name';
-			} elseif ( isset( $kennung[ strtolower( $k ) ] ) || isset( $namen[ mb_strtolower( $n ) ] ) ) {
-				$grund = 'angebote_doppelt';
-			} elseif ( count( $liste ) >= self::MAX ) {
-				$grund = 'angebote_viele';
+			$klein = mb_strtolower( $n );
+			if ( ! $text && ! preg_match( '/^[A-Za-z0-9][A-Za-z0-9_-]{0,59}$/D', $k ) ) {
+				$fehler[ $nr ] = 'angebote_kennung';
+			} elseif ( '' === $n ) {
+				$fehler[ $nr ] = 'angebote_name';
+			} elseif ( mb_strlen( $n ) > self::NAME_MAX ) {
+				$fehler[ $nr ] = 'angebote_lang';
+			} elseif ( isset( $namen[ $klein ] ) ) {
+				$fehler[ $nr ] = 'angebote_doppelt';
+			} elseif ( '' !== $k && isset( $kennungen[ strtolower( $k ) ] ) ) {
+				$fehler[ $nr ] = 'angebote_kennung_doppelt';
+			} elseif ( count( $gut ) >= self::MAX ) {
+				$fehler[ $nr ] = 'angebote_viele';
+				break;
+			} else {
+				if ( '' !== $k ) {
+					$kennungen[ strtolower( $k ) ] = 1;
+				}
+				$namen[ $klein ] = $nr;
+				$gut[ $nr ]      = array(
+					'kennung' => $k,
+					'name'    => $n,
+				);
+				if ( $text && preg_match( '/[<>"]/', $teile[1] ) ) {
+					$zeichen[] = $nr;
+				}
 			}
-			if ( '' !== $grund ) {
-				$fehler = '' !== $fehler ? $fehler : $grund . '|' . $nr;
-				continue;
+		}
+		// „Coaching: Modul 2“ neben „Coaching“: So schreibt das Formular auch einen Teil von „Coaching“ auf.
+		foreach ( $namen as $klein => $nr ) {
+			foreach ( array_keys( $namen ) as $anderer ) {
+				if ( 0 === strpos( (string) $klein, $anderer . ': ' ) ) {
+					$fehler[ $nr ] = 'angebote_anfang';
+					unset( $gut[ $nr ] );
+					break;
+				}
 			}
-			$kennung[ strtolower( $k ) ]  = 1;
-			$namen[ mb_strtolower( $n ) ] = 1;
-			$liste[]                      = array(
-				'kennung' => $k,
-				'name'    => $n,
-			);
+		}
+		// Fehlende Kennungen erst jetzt bilden, damit sie keiner selbst eingetragenen in die Quere kommen.
+		foreach ( $gut as $nr => $x ) {
+			if ( '' === $x['kennung'] ) {
+				$gut[ $nr ]['kennung']              = self::kennung_bilden( $x['name'], $kennungen );
+				$kennungen[ $gut[ $nr ]['kennung'] ] = 1;
+			}
+		}
+		ksort( $fehler );
+		$codes = array();
+		foreach ( $fehler as $nr => $grund ) {
+			$codes[] = $grund . '|' . $nr;
 		}
 		return array(
-			'liste'  => $liste,
-			'fehler' => $fehler,
+			'liste'   => array_values( $gut ),
+			'fehler'  => implode( ',', $codes ),
+			'zeichen' => $zeichen,
 		);
+	}
+
+	/**
+	 * Eingetragene Kennung in eine gültige umwandeln: „frühling“ wird fruehling, „mit leer“ wird mit-leer.
+	 *
+	 * @param string $k Eingabe.
+	 * @return string Kennung oder leer, wenn nichts übrig bleibt.
+	 */
+	protected static function kennung_sauber( $k ) {
+		$k = remove_accents( wp_check_invalid_utf8( $k, true ), 'de_DE' );
+		$k = trim( (string) preg_replace( '/[^A-Za-z0-9_-]+/', '-', $k ), '-_' );
+		return rtrim( substr( $k, 0, 60 ), '-_' );
+	}
+
+	/**
+	 * Kennung aus einem Namen bilden. Bleibt vom Namen nichts übrig (nur Emojis), heißt sie angebot-1,
+	 * angebot-2 und so weiter. Gibt es sie schon, zählt das Plugin hoch.
+	 *
+	 * @param string $name     Name.
+	 * @param array  $vergeben Vergebene Kennungen, kleingeschrieben, als Schlüssel.
+	 * @return string
+	 */
+	protected static function kennung_bilden( $name, $vergeben ) {
+		$basis = strtolower( str_replace( '_', '-', self::kennung_sauber( $name ) ) );
+		$nr    = 2;
+		$k     = $basis;
+		if ( '' === $basis ) {
+			$basis = 'angebot';
+			$nr    = 1;
+			$k     = 'angebot-' . $nr++;
+		}
+		while ( isset( $vergeben[ $k ] ) ) {
+			$k = rtrim( substr( $basis, 0, 55 ), '-' ) . '-' . $nr++;
+		}
+		return $k;
 	}
 
 	/**
@@ -150,15 +218,39 @@ class FFWB_Angebote {
 			},
 			$roh
 		);
-		if ( is_array( $neu ) && $neu !== $roh ) {
-			$erg = self::einlesen( $neu );
-			$roh = $erg['liste'];
+		if ( $neu !== $roh ) {
+			$erg = self::form_ok( $neu ) ? self::einlesen( $neu ) : null;
+			if ( null === $erg || ( $neu && ! $erg['liste'] ) ) {
+				// Falsche Form oder kein einziges brauchbares Angebot: Es bleibt bei deiner Liste.
+				FFWB_Hooks::falsche_form( 'ffwb_angebote' );
+			} else {
+				$roh = $erg['liste'];
+			}
 		}
 		$out = array();
 		foreach ( $roh as $x ) {
 			$out[ $x['kennung'] ] = $x['name'];
 		}
 		return $out;
+	}
+
+	/**
+	 * Hat das Ergebnis des Filters die richtige Form: eine Liste, jeder Eintrag mit kennung und name?
+	 * Eine leere Liste ist erlaubt, dann gilt das Freitextfeld.
+	 *
+	 * @param mixed $v Ergebnis des Filters.
+	 * @return bool
+	 */
+	protected static function form_ok( $v ) {
+		if ( ! is_array( $v ) ) {
+			return false;
+		}
+		foreach ( $v as $x ) {
+			if ( ! is_array( $x ) || ! isset( $x['kennung'], $x['name'] ) || ! is_scalar( $x['kennung'] ) || ! is_scalar( $x['name'] ) ) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**
@@ -248,13 +340,28 @@ class FFWB_Angebote {
 
 	/**
 	 * Kennung des Angebots zu einer Angabe, für Add-ons (zum Beispiel ein Buchungs-Plugin).
+	 * Nur wenn die Angabe genau der Name ist. Hat die Person etwas dazugeschrieben, zum Beispiel
+	 * „nur Modul 2“, geht es nicht um das ganze Angebot. Dafür gibt es teil().
 	 *
 	 * @param mixed $vertrag Angabe aus einem Eintrag.
-	 * @return string Kennung oder leer, wenn die Angabe zu keinem Angebot gehört.
+	 * @return string Kennung oder leer.
 	 */
 	public static function kennung( $vertrag ) {
-		$treffer = is_scalar( $vertrag ) ? self::treffer( trim( (string) $vertrag ) ) : null;
-		return $treffer ? $treffer[0] : '';
+		$v       = is_scalar( $vertrag ) ? trim( (string) $vertrag ) : '';
+		$treffer = self::treffer( $v );
+		return $treffer && $treffer[1] === $v ? $treffer[0] : '';
+	}
+
+	/**
+	 * Kennung des Angebots, wenn die Person es gewählt und etwas dazugeschrieben hat („Coaching: nur Modul 2“).
+	 *
+	 * @param mixed $vertrag Angabe aus einem Eintrag.
+	 * @return string Kennung oder leer.
+	 */
+	public static function teil( $vertrag ) {
+		$v       = is_scalar( $vertrag ) ? trim( (string) $vertrag ) : '';
+		$treffer = self::treffer( $v );
+		return $treffer && $treffer[1] !== $v ? $treffer[0] : '';
 	}
 
 	/**

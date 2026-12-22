@@ -45,7 +45,7 @@ $roh = array_merge(
 		'gruss_name'        => 'Fine',
 		'vertragspartnerin' => 'Fine Test, Testfirma',
 		'anschrift'         => 'Testfirma · Teststraße 5 · 10115 Berlin',
-		'angebote'          => false !== strpos( $modus, 'angebote' ) || 'fluent-alt' === $modus ? "Fruehling | Kurs Frühling #Start\nBeratung | Beratung: Paket 3.0\nLang | Ein Angebot mit einem ziemlich langen Namen für schmale Bildschirme und kleine Telefone" : '',
+		'angebote'          => false !== strpos( $modus, 'angebote' ) || 'fluent-alt' === $modus ? "Fruehling | Kurs Frühling #Start\nBeratung | Beratung Paket 3.0\nLang | Ein Angebot mit einem ziemlich langen Namen für schmale Bildschirme und kleine Telefone" : '',
 	)
 );
 if ( 'fuss' === $modus ) {

@@ -164,6 +164,9 @@ class FFWB_Texte {
 			'f_server_neu' => $sie
 				? 'Ihr Widerruf ist noch nicht angekommen. Bitte tragen Sie Ihre Angaben noch einmal ein und klicken Sie auf „Weiter“ und „Widerruf bestätigen“. Klappt es wieder nicht, schreiben Sie eine E-Mail an'
 				: 'Dein Widerruf ist noch nicht angekommen. Bitte trag deine Angaben noch einmal ein und klick auf „Weiter“ und „Widerruf bestätigen“. Klappt es wieder nicht, schreib eine E-Mail an',
+			'f_unklar'   => $sie
+				? 'Wir konnten nicht prüfen, ob Ihr Widerruf angekommen ist. Sehen Sie in Ihr Postfach: Haben Sie eine Bestätigung bekommen, ist alles erledigt. Sonst klicken Sie noch einmal auf „Widerruf bestätigen“. Klappt es wieder nicht, schreiben Sie eine E-Mail an'
+				: 'Wir konnten nicht prüfen, ob dein Widerruf angekommen ist. Sieh in dein Postfach: Hast du eine Bestätigung bekommen, ist alles erledigt. Sonst klick noch einmal auf „Widerruf bestätigen“. Klappt es wieder nicht, schreib eine E-Mail an',
 			'f_server2'  => 'Auch eine E-Mail reicht als Widerruf.',
 			'f_flut'     => $sie
 				? 'Von Ihrem Anschluss kamen gerade sehr viele Widerrufe. Darum nimmt das Formular im Moment keinen weiteren an. Bitte schicken Sie Ihren Widerruf per E-Mail an'
@@ -220,6 +223,7 @@ class FFWB_Texte {
 			'f_server'     => self::t( 'f_server' ),
 			'f_server2'    => self::t( 'f_server2' ),
 			'f_server_neu' => self::t( 'f_server_neu' ),
+			'f_unklar'     => self::t( 'f_unklar' ),
 			'f_flut'       => self::t( 'f_flut' ),
 			'f_mail_idn'   => self::t( 'f_mail_idn' ),
 			'senden'       => 'Wird gesendet …',
@@ -237,16 +241,16 @@ class FFWB_Texte {
 		$sie = self::sie();
 		return array(
 			'o_leer'    => 'Bitte auswählen',
-			'o_anderes' => 'Anderes',
+			'o_anderes' => 'Anderes oder ich weiß es nicht',
 			'h_wahl'    => $sie
-				? 'Der Name steht in der Bestätigung, die Sie bei der Buchung oder Bestellung bekommen haben. Fehlt er in der Liste, kennen Sie ihn nicht oder widerrufen Sie nur einen Teil? Dann wählen Sie „Anderes“.'
-				: 'Der Name steht in der Bestätigung, die du bei der Buchung oder Bestellung bekommen hast. Fehlt er in der Liste, kennst du ihn nicht oder widerrufst du nur einen Teil? Dann wähl „Anderes“.',
+				? 'Der Name steht in Ihrer Buchungs- oder Bestellbestätigung. Sie finden ihn nicht, widerrufen mehrere Verträge oder nur einen Teil? Dann wählen Sie „Anderes oder ich weiß es nicht“ und beschreiben Sie es kurz.'
+				: 'Der Name steht in deiner Buchungs- oder Bestellbestätigung. Du findest ihn nicht, widerrufst mehrere Verträge oder nur einen Teil? Dann wähl „Anderes oder ich weiß es nicht“ und beschreib es kurz.',
 			'l_anderes' => $sie ? 'Vertrag in Ihren Worten' : 'Vertrag in deinen Worten',
 			'h_anderes' => $sie
-				? 'Füllen Sie das Feld aus, wenn Sie „Anderes“ gewählt haben. Es reicht der Name, eine Nummer oder eine kurze Beschreibung.'
-				: 'Füll das Feld aus, wenn du „Anderes“ gewählt hast. Es reicht der Name, eine Nummer oder eine kurze Beschreibung.',
+				? 'Füllen Sie das Feld aus, wenn Sie „Anderes oder ich weiß es nicht“ gewählt haben. Es reicht der Name, eine Nummer oder eine kurze Beschreibung.'
+				: 'Füll das Feld aus, wenn du „Anderes oder ich weiß es nicht“ gewählt hast. Es reicht der Name, eine Nummer oder eine kurze Beschreibung.',
 			'f_wahl'    => $sie ? 'Bitte wählen Sie aus, welchen Vertrag Sie widerrufen.' : 'Bitte wähl aus, welchen Vertrag du widerrufst.',
-			'f_anderes' => $sie ? 'Bitte schreiben Sie, welchen Vertrag Sie widerrufen.' : 'Bitte schreib, welchen Vertrag du widerrufst.',
+			'f_anderes' => $sie ? 'Bitte beschreiben Sie kurz, welchen Vertrag Sie widerrufen.' : 'Bitte beschreib kurz, welchen Vertrag du widerrufst.',
 		);
 	}
 

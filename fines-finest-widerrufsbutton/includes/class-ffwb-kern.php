@@ -76,17 +76,28 @@ class FFWB_Kern {
 	}
 
 	/**
+	 * sanitize_text_field() macht aus einem einzelnen „<“ die Zeichenfolge „&lt;“. Zurück zum Zeichen,
+	 * bevor gefiltert wird. Sonst bliebe „&lt“ im Text stehen. Die Filter danach nehmen < und > heraus.
+	 *
+	 * @param string $v Wert.
+	 * @return string
+	 */
+	protected static function zeichen( $v ) {
+		return wp_specialchars_decode( $v, ENT_QUOTES );
+	}
+
+	/**
 	 * Namen: nur Buchstaben, Leerzeichen, Bindestrich, Apostroph, Punkt am Wortende (wie ffw_name()).
 	 *
 	 * @param mixed $v Wert.
 	 * @return string
 	 */
 	public static function name( $v ) {
-		$v = is_scalar( $v ) ? wp_check_invalid_utf8( (string) $v, true ) : '';
+		$v = is_scalar( $v ) ? self::zeichen( wp_check_invalid_utf8( (string) $v, true ) ) : '';
 		$v = (string) preg_replace( '/[^\p{L}\p{M} .\'\x{2019}-]/u', '', $v );
 		$v = (string) preg_replace( '/\.(?=\S)/u', ' ', $v );
 		$w = preg_split( '/\s+/u', trim( $v ), -1, PREG_SPLIT_NO_EMPTY );
-		return mb_substr( implode( ' ', array_slice( (array) $w, 0, 4 ) ), 0, 50 );
+		return mb_substr( implode( ' ', array_slice( (array) $w, 0, 8 ) ), 0, 50 );
 	}
 
 	/**
@@ -97,7 +108,7 @@ class FFWB_Kern {
 	 * @return string
 	 */
 	public static function frei( $v, $max ) {
-		$v = is_scalar( $v ) ? wp_check_invalid_utf8( (string) $v, true ) : '';
+		$v = is_scalar( $v ) ? self::zeichen( wp_check_invalid_utf8( (string) $v, true ) ) : '';
 		if ( class_exists( 'Normalizer' ) ) {
 			$n = Normalizer::normalize( $v, Normalizer::FORM_KC );
 			if ( is_string( $n ) ) {
@@ -761,7 +772,7 @@ class FFWB_Kern {
 				$werte = array();
 				foreach ( array( 'vorname', 'nachname', 'email', 'vertrag', 'datum' ) as $k ) {
 					$v           = isset( $e[ $k ] ) && is_scalar( $e[ $k ] ) ? (string) $e[ $k ] : '';
-					$v           = preg_replace( '/[\x00-\x1F\x7F]/', '', wp_check_invalid_utf8( $v, true ) );
+					$v           = preg_replace( '/[\x00-\x1F\x7F]/', '', self::zeichen( wp_check_invalid_utf8( $v, true ) ) );
 					$werte[ $k ] = trim( function_exists( 'mb_substr' ) ? mb_substr( $v, 0, 255 ) : substr( $v, 0, 255 ) );
 				}
 				$w  = FFWB_Texte::notfall_warnung( '' !== $zeit ? $zeit : gmdate( 'd.m.Y H:i' ) . ' UTC', $d, self::clean( $roh, 190 ), $gesendet, $werte, ! empty( $e['spam'] ) );
