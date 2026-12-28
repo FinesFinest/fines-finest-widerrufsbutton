@@ -98,7 +98,7 @@ for ( const breite of [ 390, 1280 ] ) {
 // ---------------------------------------------------------------- Auf einer Höhe mit den Links daneben
 for ( const breite of [ 390, 1280 ] ) {
 	const page = await browser.newPage( { viewport: { width: breite, height: 800 } } );
-	for ( const fall of [ 'reihe-oben', 'reihe-mitte', 'reihe-unten', 'reihe-liste', 'reihe-eigen', 'reihe-umbruch', 'reihe-text' ] ) {
+	for ( const fall of [ 'reihe-oben', 'reihe-mitte', 'reihe-unten', 'reihe-liste', 'reihe-eigen', 'reihe-umbruch', 'reihe-text', 'reihe-menue', 'reihe-untereinander', 'reihe-icons' ] ) {
 		await page.goto( url( fall ) );
 		await page.waitForTimeout( 400 );
 		const m = await page.evaluate( () => {
@@ -114,11 +114,15 @@ for ( const breite of [ 390, 1280 ] ) {
 			const andere = alle.filter( ( e ) => e !== der );
 			const daneben = andere.filter( ( e ) => {
 				const r = e.getBoundingClientRect();
-				return r.bottom > k.top + 1 && r.top < k.bottom - 1;
+				return e.textContent.trim() && r.bottom > k.top + 1 && r.top < k.bottom - 1;
 			} );
 			return {
 				hoehe: k.height,
 				reihe: daneben.length,
+				luecke: Math.min( 99, ...daneben.map( ( e ) => {
+					const r = e.getBoundingClientRect();
+					return Math.max( k.left - r.right, r.left - k.right );
+				} ) ),
 				ab: Math.max( 0, ...daneben.map( ( e ) => Math.abs( mitte( e ) - mitte( der ) ) ) ),
 				// Jeder Link muss an seiner Mitte selbst antippbar sein.
 				frei: alle.every( ( e ) => {
@@ -130,6 +134,7 @@ for ( const breite of [ 390, 1280 ] ) {
 			};
 		} );
 		pruef( m.ab <= 1.5, fall + ' bei ' + breite + ': Text auf einer Höhe', JSON.stringify( m ) );
+		pruef( m.luecke >= 3, fall + ' bei ' + breite + ': Abstand zum Nachbarn', JSON.stringify( m ) );
 		pruef( m.hoehe >= 44 && m.frei, fall + ' bei ' + breite + ': Tippfläche groß, nichts überdeckt', JSON.stringify( m ) );
 		pruef( m.reihe > 0 || 'reihe-umbruch' === fall || 390 === breite, fall + ' bei ' + breite + ': Vergleich hatte Nachbarn', JSON.stringify( m ) );
 	}

@@ -64,8 +64,10 @@ Open the Status tab. It says whether the link is on your homepage the way visito
 == Changelog ==
 
 = 1.1.1 =
-* Fixed: the footer link now sits on the same line as the links next to it. Its large tap area stays.
-* Fixed: the status no longer shows "To do" in front of lines that are in order.
+* Fixed: the footer link now sits on the same line as the links next to it. The large tap area of the bold style stays.
+* Fixed: in footer menus the link no longer sticks to the legal notice link without a space.
+* Fixed: the Status tab no longer shows "To do" in front of the form when only the page is missing, or in front of "The link is switched on" when the link is missing on the homepage. The line that names the problem keeps "To do".
+* Fixed: with Fluent Forms the Status tab also finds the block "Withdrawal button" on the page.
 
 = 1.1.0 =
 * New: list of offers in the settings. The field "Vertrag" becomes a selection with "Anderes oder ich weiß es nicht" for free text, in the built-in form (also without JavaScript) and in Fluent Forms. Links with `?vertrag=` preselect an offer, unknown values are ignored. The settings show a finished link for each offer.

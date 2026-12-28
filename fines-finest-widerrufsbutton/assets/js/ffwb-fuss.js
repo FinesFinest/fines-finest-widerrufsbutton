@@ -101,14 +101,36 @@
 			el.style.minHeight = '44px';
 		}
 
-		// Mitte der ersten Textzeile, unabhängig von der Tippfläche darum.
-		function textmitte( el ) {
+		// Erste Textzeile, unabhängig von der Tippfläche darum.
+		function textzeile( el ) {
 			var b = document.createRange();
 			b.selectNodeContents( el );
-			var r = [].filter.call( b.getClientRects(), function ( x ) {
+			return [].filter.call( b.getClientRects(), function ( x ) {
 				return x.width > 1 && x.height > 1;
 			} )[ 0 ] || el.getBoundingClientRect();
+		}
+		function textmitte( el ) {
+			var r = textzeile( el );
 			return ( r.top + r.bottom ) / 2;
+		}
+
+		// In Menüs steckt jeder Link in einem eigenen Listenpunkt. Der zusätzliche Link stünde dort ohne
+		// Abstand am Impressum. Steht er nach dem Umbruch in einer eigenen Zeile, braucht er keinen.
+		function abruecken( el, nachbar ) {
+			function luecke() {
+				var x = textzeile( el );
+				var y = textzeile( nachbar );
+				var k = el.getBoundingClientRect();
+				var m = ( y.top + y.bottom ) / 2;
+				return m > k.top && m < k.bottom ? Math.max( x.left - y.right, y.left - x.right ) : null;
+			}
+			var l = luecke();
+			if ( null !== l && l < 12 ) {
+				el.style.marginInlineStart = '16px';
+				if ( null === luecke() ) {
+					el.style.marginInlineStart = '';
+				}
+			}
 		}
 
 		// Die Tippfläche ist höher als eine Textzeile. Der Text soll trotzdem auf einer Höhe mit den Links
@@ -116,7 +138,8 @@
 		function ausrichten( el, eltern ) {
 			var bereich = eltern.closest( 'ul, ol, nav' ) || eltern;
 			var links = [].filter.call( bereich.querySelectorAll( 'a[href]' ), function ( x ) {
-				return x !== el && sichtbar( x );
+				// Bilder und Icons sind höher als Text und zählen nicht.
+				return x !== el && x.textContent.trim() && sichtbar( x );
 			} );
 			function abstand() {
 				var k = el.getBoundingClientRect();
@@ -175,6 +198,13 @@
 				}
 				if ( sichtbar( a ) ) {
 					verbergen( box );
+					var davor = [].filter.call( ort.querySelectorAll( 'a[href]' ), function ( x ) {
+						return x !== a && sichtbar( x );
+					} ).pop();
+					if ( davor ) {
+						a.style.marginInlineStart = '';
+						abruecken( a, davor );
+					}
 					if ( cfg.fett ) {
 						ausrichten( a, ort );
 					}

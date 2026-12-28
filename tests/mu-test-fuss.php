@@ -64,6 +64,15 @@ add_action(
 			case 'reihe-liste':
 				$fuss = '<footer><ul style="display:flex;gap:20px;list-style:none;align-items:flex-start"><li><a class="nachbar" href="/kontakt/">Kontakt</a></li><li>' . $imp . '</li><li><a class="nachbar" href="/datenschutz/">Datenschutz</a></li></ul></footer>';
 				break;
+			case 'reihe-menue':
+			case 'reihe-untereinander':
+				// Wie ein WordPress-Menü: Der Abstand steckt in den Listenpunkten.
+				$fuss = '<footer><ul style="list-style:none;' . ( 'reihe-menue' === $fall ? 'display:flex;gap:20px' : '' ) . '"><li><a class="nachbar" href="/kontakt/">Kontakt</a></li><li>' . $imp . '</li></ul></footer>';
+				break;
+			case 'reihe-icons':
+				$icon = '<a class="nachbar" href="/profil/" aria-label="Profil"><svg width="44" height="44" style="display:block"></svg></a>';
+				$fuss = '<footer><div style="display:flex;gap:20px;align-items:flex-start">' . $imp . $icon . $icon . '</div></footer>';
+				break;
 			case 'reihe-text':
 				$fuss = '<footer><a class="nachbar" href="/kontakt/">Kontakt</a> ' . $imp . ' ' . do_shortcode( $sc ) . '</footer>';
 				break;

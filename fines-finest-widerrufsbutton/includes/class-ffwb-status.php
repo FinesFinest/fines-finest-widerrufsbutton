@@ -107,7 +107,7 @@ class FFWB_Status {
 		$c = (string) $p->post_content;
 		if ( 'fluent' === FFWB_Settings::get( 'formular' ) ) {
 			$fid = (int) FFWB_Settings::get( 'formular_id' );
-			if ( preg_match( '/\[fluentform[^\]]*id=["\']?' . $fid . '["\'\s\]]/', $c ) || false !== strpos( $c, FFWB_Formular::SHORTCODE ) ) {
+			if ( preg_match( '/\[fluentform[^\]]*id=["\']?' . $fid . '["\'\s\]]/', $c ) || false !== strpos( $c, FFWB_Formular::SHORTCODE ) || false !== strpos( $c, 'wp:fines-finest/widerrufsbutton' ) ) {
 				return true;
 			}
 		} elseif ( has_shortcode( $c, FFWB_Formular::SHORTCODE ) || false !== strpos( $c, 'wp:fines-finest/widerrufsbutton' ) ) {

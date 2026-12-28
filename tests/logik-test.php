@@ -447,6 +447,9 @@ try {
 		FFWB_Test::pruef( in_array( 'formSettings', $meta, true ) && in_array( 'notifications', $meta, true ), 'Fluent-Metadaten angelegt' );
 		FFWB_Test::gleich( FFWB_Fluent::formular_status( (int) $f1['id'] ), 'published', 'Fluent-Formular veröffentlicht' );
 
+		$ffwb_lt_p = new WP_Post( (object) array( 'ID' => 0, 'post_content' => '<!-- wp:fines-finest/widerrufsbutton /-->' ) );
+		FFWB_Test::gleich( FFWB_Status::formular_auf_seite( $ffwb_lt_p ), true, 'Fluent gewählt: Block auf der Seite zählt als Formular' );
+
 		// Fluent-Eingang über den Hook.
 		FFWB_Test::bremse_leeren();
 		FFWB_Test::$mails    = array();
