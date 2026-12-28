@@ -167,7 +167,7 @@ try {
 		FFWB_Test::pruef( $code === $z['code'] && $x[1] === $z['ok'], 'Status: ' . $code, $z['code'] );
 		FFWB_Test::pruef( '' !== FFWB_Admin::status_text( $z ), 'Statustext: ' . $code );
 		$f = FFWB_Status::pruefungen()['fuss'];
-		FFWB_Test::pruef( 'fuss_live' === $f['code'] && ( 'fuss_html_fehlt' === $code ? false : ( 'fuss_html_ausserhalb' === $code ? null : true ) ) === $f['ok'], "Zeile daneben bei $code", var_export( $f['ok'], true ) );
+		FFWB_Test::pruef( 'fuss_live' === $f['code'] && ( in_array( $code, array( 'fuss_html_fehlt', 'fuss_html_ausserhalb' ), true ) ? null : true ) === $f['ok'], "Zeile daneben bei $code", var_export( $f['ok'], true ) );
 		ob_start();
 		FFWB_Admin::status_box( true );
 		$h = ob_get_clean();

@@ -11,5 +11,5 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 return array(
 	'dependencies' => array( 'wp-blocks', 'wp-element', 'wp-i18n', 'wp-components', 'wp-block-editor' ),
-	'version'      => '1.1.0',
+	'version'      => '1.1.1',
 );

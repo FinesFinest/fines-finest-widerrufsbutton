@@ -464,6 +464,21 @@ try {
 		echo "Hinweis: Fluent Forms nicht aktiv, Fluent-Tests übersprungen.\n";
 	}
 
+	// Fehlt nur die Seite, ist das Formular trotzdem in Ordnung: kein „Zu tun“ vor „ist aktiv“.
+	$ffwb_lt_id = get_option( 'ffwb_seite_id' );
+	delete_option( 'ffwb_seite_id' );
+	$faelle = array( 'eigen_ok' => array( 'formular' => 'eigen' ) );
+	if ( ! empty( $f1['id'] ) ) {
+		$faelle['fluent_ok'] = array( 'formular' => 'fluent', 'formular_id' => (int) $f1['id'] );
+	}
+	foreach ( $faelle as $code => $werte ) {
+		FFWB_Test::einrichten( array_merge( $werte, array( 'seite_slug' => 'ffwb-gibt-es-nicht' ) ) );
+		$s = FFWB_Status::pruefungen();
+		FFWB_Test::gleich( array( $s['seite']['ok'], $s['formular']['code'], $s['formular']['ok'] ), array( false, $code, true ), "Ohne Seite: Formular in Ordnung ($code)" );
+		FFWB_Test::pruef( in_array( 'seite', FFWB_Status::bericht()['probleme'], true ), "Ohne Seite: Bericht nennt die Seite ($code)" );
+	}
+	update_option( 'ffwb_seite_id', $ffwb_lt_id );
+
 	// F1: Fluent gewählt, Formular gelöscht oder Fluent aus: das eigene Formular springt ein.
 	FFWB_Test::einrichten( array( 'formular' => 'fluent', 'formular_id' => 424242 ) );
 	FFWB_Test::gleich( FFWB_Formular::art(), 'eigen', 'F1: fehlendes Fluent-Formular, eigenes Formular aktiv' );

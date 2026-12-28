@@ -95,6 +95,47 @@ for ( const breite of [ 390, 1280 ] ) {
 	await ctx.close();
 }
 
+// ---------------------------------------------------------------- Auf einer Höhe mit den Links daneben
+for ( const breite of [ 390, 1280 ] ) {
+	const page = await browser.newPage( { viewport: { width: breite, height: 800 } } );
+	for ( const fall of [ 'reihe-oben', 'reihe-mitte', 'reihe-unten', 'reihe-liste', 'reihe-eigen', 'reihe-umbruch', 'reihe-text' ] ) {
+		await page.goto( url( fall ) );
+		await page.waitForTimeout( 400 );
+		const m = await page.evaluate( () => {
+			const mitte = ( el ) => {
+				const b = document.createRange();
+				b.selectNodeContents( el );
+				const r = b.getBoundingClientRect();
+				return ( r.top + r.bottom ) / 2;
+			};
+			const alle = [ ...document.querySelectorAll( 'footer a' ) ].filter( ( e ) => e.getClientRects().length );
+			const der = alle.find( ( e ) => /Vertrag widerrufen/.test( e.textContent ) );
+			const k = der.getBoundingClientRect();
+			const andere = alle.filter( ( e ) => e !== der );
+			const daneben = andere.filter( ( e ) => {
+				const r = e.getBoundingClientRect();
+				return r.bottom > k.top + 1 && r.top < k.bottom - 1;
+			} );
+			return {
+				hoehe: k.height,
+				reihe: daneben.length,
+				ab: Math.max( 0, ...daneben.map( ( e ) => Math.abs( mitte( e ) - mitte( der ) ) ) ),
+				// Jeder Link muss an seiner Mitte selbst antippbar sein.
+				frei: alle.every( ( e ) => {
+					const r = e.getBoundingClientRect();
+					e.scrollIntoView();
+					const q = e.getBoundingClientRect();
+					return r.width > 0 && e.contains( document.elementFromPoint( q.left + q.width / 2, q.top + q.height / 2 ) );
+				} ),
+			};
+		} );
+		pruef( m.ab <= 1.5, fall + ' bei ' + breite + ': Text auf einer Höhe', JSON.stringify( m ) );
+		pruef( m.hoehe >= 44 && m.frei, fall + ' bei ' + breite + ': Tippfläche groß, nichts überdeckt', JSON.stringify( m ) );
+		pruef( m.reihe > 0 || 'reihe-umbruch' === fall || 390 === breite, fall + ' bei ' + breite + ': Vergleich hatte Nachbarn', JSON.stringify( m ) );
+	}
+	await page.close();
+}
+
 // Drehen oder Fenster ziehen: immer genau einer, auch hin und zurück.
 {
 	const page = await browser.newPage( { viewport: { width: 1280, height: 800 } } );

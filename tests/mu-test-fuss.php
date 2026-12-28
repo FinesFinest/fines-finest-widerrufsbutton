@@ -53,6 +53,23 @@ add_action(
 			case 'oxygen':
 				$fuss = '<div id="div_block-12-34" style="display:flex;gap:20px;width:200px">' . $imp . '</div>';
 				break;
+			case 'reihe-oben':
+			case 'reihe-mitte':
+			case 'reihe-unten':
+			case 'reihe-umbruch':
+				// Fußzeile als Flex-Reihe mit mehreren Links, je nach Fall anders ausgerichtet.
+				$lage = array( 'reihe-oben' => 'flex-start', 'reihe-mitte' => 'center', 'reihe-unten' => 'flex-end', 'reihe-umbruch' => 'flex-start' )[ $fall ];
+				$fuss = '<footer><div style="display:flex;flex-wrap:wrap;gap:4px 20px;align-items:' . $lage . ( 'reihe-umbruch' === $fall ? ';width:230px' : '' ) . '"><a class="nachbar" href="/kontakt/">Kontakt</a>' . $imp . '<a class="nachbar" href="/datenschutz/">Datenschutz</a></div></footer>';
+				break;
+			case 'reihe-liste':
+				$fuss = '<footer><ul style="display:flex;gap:20px;list-style:none;align-items:flex-start"><li><a class="nachbar" href="/kontakt/">Kontakt</a></li><li>' . $imp . '</li><li><a class="nachbar" href="/datenschutz/">Datenschutz</a></li></ul></footer>';
+				break;
+			case 'reihe-text':
+				$fuss = '<footer><a class="nachbar" href="/kontakt/">Kontakt</a> ' . $imp . ' ' . do_shortcode( $sc ) . '</footer>';
+				break;
+			case 'reihe-eigen':
+				$fuss = '<footer><div style="display:flex;gap:20px;align-items:flex-start">' . $imp . do_shortcode( $sc ) . '</div></footer>';
+				break;
 			case 'shortcode':
 				$fuss = '<footer>' . $imp . do_shortcode( $sc ) . '</footer>';
 				break;
@@ -120,6 +137,10 @@ add_action(
 				$kopf = '<style>.nur-breit{display:none}@media(min-width:800px){.nur-breit{display:block}}</style>';
 				$fuss = '<footer>' . $imp . '<div class="nur-breit">' . do_shortcode( $sc ) . '</div></footer>';
 				break;
+		}
+		if ( 0 === strpos( $fall, 'reihe-' ) ) {
+			// Alle Links gleich groß, sonst stehen schon die Nachbarn nicht auf einer Höhe.
+			$kopf = '<style>footer a{font-size:15px !important;line-height:1.5 !important}</style>';
 		}
 		status_header( 200 );
 		echo '<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Test</title>';

@@ -4,7 +4,7 @@ Tags: withdrawal, widerruf, germany, consumer law, form
 Requires at least: 6.8
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.1.0
+Stable tag: 1.1.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -62,6 +62,10 @@ Nothing is deleted. The form and the automatic link disappear from the website. 
 Open the Status tab. It says whether the link is on your homepage the way visitors get it. Often an old copy in the cache is the reason. If your theme has no place for the automatic link, use the block "Withdrawal link", the shortcode `[fines_finest_widerrufslink]` or the menu item under Appearance, Menus.
 
 == Changelog ==
+
+= 1.1.1 =
+* Fixed: the footer link now sits on the same line as the links next to it. Its large tap area stays.
+* Fixed: the status no longer shows "To do" in front of lines that are in order.
 
 = 1.1.0 =
 * New: list of offers in the settings. The field "Vertrag" becomes a selection with "Anderes oder ich weiß es nicht" for free text, in the built-in form (also without JavaScript) and in Fluent Forms. Links with `?vertrag=` preselect an offer, unknown values are ignored. The settings show a finished link for each offer.

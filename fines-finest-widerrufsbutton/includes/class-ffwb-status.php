@@ -176,8 +176,9 @@ class FFWB_Status {
 				'code' => 'formular_unklar',
 			);
 		} else {
+			// Fehlt nur die Seite, meldet das die Zeile zur Seite. Das Formular selbst ist in Ordnung.
 			$out['formular'] = array(
-				'ok'   => $ok && $auf,
+				'ok'   => $ok && ( $auf || ! $seite ),
 				'code' => ( $ok && $seite && ! $auf ) ? 'formular_nicht_auf_seite' : $code,
 			);
 		}
@@ -243,7 +244,8 @@ class FFWB_Status {
 				'zeit'   => $h['zeit'],
 			);
 			if ( 'fuss_live' === $out['fuss']['code'] ) {
-				$out['fuss']['ok'] = $h['auto'] || $h['fuss'] ? true : $ok;
+				// Fehlt der Link auf der Startseite, steht das in der eigenen Zeile. Hier bleibt es ein Hinweis.
+				$out['fuss']['ok'] = $h['auto'] || $h['fuss'] ? true : null;
 			}
 			if ( false === $h['ziel'] ) {
 				$out['fuss_ziel'] = array(

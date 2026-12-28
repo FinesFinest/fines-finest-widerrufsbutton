@@ -101,6 +101,48 @@
 			el.style.minHeight = '44px';
 		}
 
+		// Mitte der ersten Textzeile, unabhängig von der Tippfläche darum.
+		function textmitte( el ) {
+			var b = document.createRange();
+			b.selectNodeContents( el );
+			var r = [].filter.call( b.getClientRects(), function ( x ) {
+				return x.width > 1 && x.height > 1;
+			} )[ 0 ] || el.getBoundingClientRect();
+			return ( r.top + r.bottom ) / 2;
+		}
+
+		// Die Tippfläche ist höher als eine Textzeile. Der Text soll trotzdem auf einer Höhe mit den Links
+		// daneben stehen. Die Tippfläche wächst dafür nach unten oder oben, ohne andere Links zu überdecken.
+		function ausrichten( el, eltern ) {
+			var bereich = eltern.closest( 'ul, ol, nav' ) || eltern;
+			var links = [].filter.call( bereich.querySelectorAll( 'a[href]' ), function ( x ) {
+				return x !== el && sichtbar( x );
+			} );
+			function abstand() {
+				var k = el.getBoundingClientRect();
+				var m = textmitte( el );
+				return links.reduce( function ( summe, x ) {
+					var r = x.getBoundingClientRect();
+					var daneben = r.bottom > k.top + 1 && r.top < k.bottom - 1 && ( r.right <= k.left + 1 || r.left >= k.right - 1 );
+					return summe + ( daneben ? Math.abs( textmitte( x ) - m ) : 0 );
+				}, 0 );
+			}
+			var beste = 'center';
+			var wert = abstand();
+			[ 'flex-start', 'flex-end' ].forEach( function ( lage ) {
+				if ( wert <= 1 ) {
+					return;
+				}
+				el.style.alignItems = lage;
+				var neu = abstand();
+				if ( neu < wert - 1 ) {
+					wert = neu;
+					beste = lage;
+				}
+			} );
+			el.style.alignItems = beste;
+		}
+
 		// Automatischen Link neben das Impressum setzen. Ist er dort nicht zu sehen, bleibt er unter der Fußzeile.
 		function setzen() {
 			var ort = ziel;
@@ -133,6 +175,9 @@
 				}
 				if ( sichtbar( a ) ) {
 					verbergen( box );
+					if ( cfg.fett ) {
+						ausrichten( a, ort );
+					}
 					return;
 				}
 			}
@@ -168,6 +213,7 @@
 			} );
 			if ( cfg.fett ) {
 				gross( da[ 0 ] );
+				ausrichten( da[ 0 ], huelle( da[ 0 ] ).parentNode );
 			}
 		}
 
